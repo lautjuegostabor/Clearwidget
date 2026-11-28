@@ -1,0 +1,96 @@
+name: OpticsLab SDK 26 compatibility
+on:
+  workflow_dispatch:
+  push:
+    branches: [experiment/native-content-optics]
+    paths: ['.github/workflows/optics-sdk-compatibility.yml']
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: macos-26
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Research/NativeMaterialLab
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select a real older iOS SDK
+        run: |
+          python3 - <<'PY'
+          import glob, os, re, subprocess
+          choices=[]
+          for app in glob.glob('/Applications/Xcode*.app'):
+              p=app+'/Contents/Developer'
+              env=dict(os.environ,DEVELOPER_DIR=p)
+              x=subprocess.run(['xcrun','--sdk','iphoneos','--show-sdk-version'],env=env,capture_output=True,text=True)
+              m=re.fullmatch(r'26(?:\.\d+)+',x.stdout.strip())
+              if x.returncode==0 and m: choices.append((tuple(map(int,m[0].split('.'))),p))
+          assert choices, 'No installed iOS 26 device SDK'
+          sdk,p=min(choices)
+          print('Selected',p,sdk)
+          with open(os.environ['GITHUB_ENV'],'a') as f:
+              f.write('DEVELOPER_DIR='+p+'\n')
+              f.write('OPTICS_SDK='+'.'.join(map(str,sdk))+'\n')
+          PY
+          brew install xcodegen
+      - name: Reuse the previously verified native style 2 widget
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('project.yml')
+          s=p.read_text().replace("iOS: '27.0'","iOS: '26.0'").replace('0.1.11','0.1.14').replace("'12'","'15'").replace('com.clearwidget.materiallab','com.clearwidget.opticslab').replace('CFBundleDisplayName: Material Lab','CFBundleDisplayName: Optics Lab')
+          p.write_text(s)
+          p=Path('Widget/LabWidget.swift')
+          s=p.read_text()
+          assert 'CWLabExactGlass' in s and 'Color.clear' in s
+          # No extra material or filter; the existing native encoder requests style 2.
+          s=s.replace('Cristal original','SDK 26 · Vidrio').replace('Toca para copiar','SDK 26 · 0.1.14')
+          p.write_text(s)
+          p=Path('App/LabApp.swift')
+          s=p.read_text().replace('Prueba · 0.1.11','Prueba · 0.1.14').replace('Retira los widgets del laboratorio anteriores. En Original, añade Lab · Cristal original y tócalo. Guarda Original. Cambia a Transparente, toca el widget y guarda Transparente.','Retirá los widgets anteriores. Añadí Lab · SDK 26 · Vidrio. Compará Original y Transparente.').replace('navigationTitle("Material Lab")','navigationTitle("Optics Lab")')
+          p.write_text(s)
+          PY
+          xcodegen generate
+      - name: Build without rewriting SDK metadata
+        run: |
+          set -o pipefail
+          xcodebuild -project NativeMaterialLab.xcodeproj -scheme NativeMaterialLab -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tee device-build.log
+      - name: Verify SDK in both executable headers and package
+        run: |
+          app=build/Build/Products/Release-iphoneos/NativeMaterialLab.app
+          ext="$app/PlugIns/NativeMaterialLabExtension.appex"
+          xcrun vtool -show-build "$app/NativeMaterialLab" | tee host-sdk.txt
+          xcrun vtool -show-build "$ext/NativeMaterialLabExtension" | tee widget-sdk.txt
+          python3 - "$app" "$ext" <<'PY'
+          import pathlib, plistlib, sys, re
+          for p,b,n in zip(sys.argv[1:],('com.clearwidget.opticslab','com.clearwidget.opticslab.widget'),('host-sdk.txt','widget-sdk.txt')):
+              info=plistlib.loads((pathlib.Path(p)/'Info.plist').read_bytes())
+              assert info['CFBundleIdentifier']==b, info
+              assert info['CFBundleShortVersionString']=='0.1.14', info
+              assert re.search(r'\bsdk\s+26(?:\.\d+)*\b',pathlib.Path(n).read_text()), n
+          binary=(pathlib.Path(sys.argv[2])/'NativeMaterialLabExtension').read_bytes()
+          for marker in (b'CWLabExactGlass',b'_preferredBackgroundStyle',b'CWExact: original descriptor'): assert marker in binary, marker
+          assert binary[:4]==bytes.fromhex('cffaedfe')
+          assert int.from_bytes(binary[4:8],'little')==0x0100000c
+          extinfo=plistlib.loads((pathlib.Path(sys.argv[2])/'Info.plist').read_bytes())
+          assert extinfo['NSExtension']['NSExtensionPointIdentifier']=='com.apple.widgetkit-extension'
+          PY
+          mkdir -p Payload
+          cp -R "$app" Payload/
+          zip -qry OpticsLab-0.1.14.ipa Payload
+          unzip -t OpticsLab-0.1.14.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpticsLab-0.1.14
+          path: Research/NativeMaterialLab/OpticsLab-0.1.14.ipa
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: OpticsLab-SDK26-evidence
+          path: |
+            Research/NativeMaterialLab/device-build.log
+            Research/NativeMaterialLab/host-sdk.txt
+            Research/NativeMaterialLab/widget-sdk.txt
+          if-no-files-found: ignore
