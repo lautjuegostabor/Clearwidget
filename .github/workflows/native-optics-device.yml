@@ -51,11 +51,11 @@ jobs:
           }
           private struct OpticsContent: View {
               let entry: OpticsEntry
-              let candidate: Bool
+              let label: String
               @Environment(\.widgetRenderingMode) private var mode
               private var content: some View {
                   VStack(spacing: 5) {
-                      Text(candidate ? "B · Vidrio" : "A · Control").font(.headline)
+                      Text(label).font(.headline)
                       Text(mode == .fullColor ? "FULL" : mode == .accented ? "ACCENT" : "OTHER")
                       Text(entry.source).font(.caption2)
                   }
@@ -65,20 +65,13 @@ jobs:
                   .frame(maxWidth: .infinity, maxHeight: .infinity)
               }
               var body: some View {
-                  Group {
-                      if candidate && mode == .fullColor {
-                          content.glassEffect(.clear, in: ContainerRelativeShape())
-                      } else {
-                          content
-                      }
-                  }
-                  .containerBackground(for: .widget) { Color.clear }
+                  content.containerBackground(for: .widget) { Color.clear }
               }
           }
           private struct HostControl: Widget {
               var body: some WidgetConfiguration {
                   AppIntentConfiguration(kind: "CWLabExactGlass", intent: OpticsConfiguration.self, provider: OpticsProvider()) { entry in
-                      OpticsContent(entry: entry, candidate: false)
+                      OpticsContent(entry: entry, label: "A · Control")
                   }
                   .configurationDisplayName("A · Control")
                   .description("Material nativo sin cambios.")
@@ -87,13 +80,25 @@ jobs:
                   .preferredBackgroundStyle(.blur)
               }
           }
-          private struct ContentGlass: Widget {
+          private struct AccentOff: Widget {
               var body: some WidgetConfiguration {
-                  AppIntentConfiguration(kind: "CWLabOpticsCandidate", intent: OpticsConfiguration.self, provider: OpticsProvider()) { entry in
-                      OpticsContent(entry: entry, candidate: true)
+                  AppIntentConfiguration(kind: "CWLabOpticsAccentOff", intent: OpticsConfiguration.self, provider: OpticsProvider()) { entry in
+                      OpticsContent(entry: entry, label: "B · Accent OFF")
                   }
-                  .configurationDisplayName("B · Vidrio")
-                  .description("Mismo material nativo con vidrio sobre el contenido en Original.")
+                  .configurationDisplayName("B · Accent OFF")
+                  .description("Material nativo, soporte acentuado desactivado.")
+                  .supportedFamilies([.systemSmall])
+                  .contentMarginsDisabled()
+                  .preferredBackgroundStyle(.blur)
+              }
+          }
+          private struct AccentOn: Widget {
+              var body: some WidgetConfiguration {
+                  AppIntentConfiguration(kind: "CWLabOpticsAccentOn", intent: OpticsConfiguration.self, provider: OpticsProvider()) { entry in
+                      OpticsContent(entry: entry, label: "C · Accent ON")
+                  }
+                  .configurationDisplayName("C · Accent ON")
+                  .description("Material nativo, soporte acentuado activado.")
                   .supportedFamilies([.systemSmall])
                   .contentMarginsDisabled()
                   .preferredBackgroundStyle(.blur)
@@ -104,7 +109,8 @@ jobs:
               init() { CWLabInstall() }
               var body: some Widget {
                   HostControl()
-                  ContentGlass()
+                  AccentOff()
+                  AccentOn()
               }
           }
           SWIFT
@@ -117,8 +123,8 @@ jobs:
                   WindowGroup {
                       NavigationStack {
                           List {
-                              Text("Agregá los widgets A · Control y B · Vidrio juntos en la misma pantalla de inicio.")
-                              Text("En Original, compará el brillo. Cambiá a Transparente y repetí. Los dos deben mostrar TIMELINE.")
+                              Text("Quitá los widgets de la versión anterior. Agregá A · Control, B · Accent OFF y C · Accent ON juntos.")
+                              Text("En Original, compará el brillo. Cambiá a Transparente y repetí. Los tres deben mostrar TIMELINE.")
                               Button("Recargar widgets") { WidgetCenter.shared.reloadAllTimelines() }
                           }.navigationTitle("Prueba de vidrio")
                       }
@@ -129,13 +135,48 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           p=Path('project.yml')
-          s=p.read_text().replace('0.1.11','0.1.12').replace("'12'","'13'").replace('com.clearwidget.materiallab','com.clearwidget.opticslab').replace('CFBundleDisplayName: Material Lab','CFBundleDisplayName: Optics Lab')
+          s=p.read_text().replace('0.1.11','0.1.13').replace("'12'","'14'").replace('com.clearwidget.materiallab','com.clearwidget.opticslab').replace('CFBundleDisplayName: Material Lab','CFBundleDisplayName: Optics Lab')
           p.write_text(s)
           p=Path('Widget/NativeDescriptorLab.m')
           s=p.read_text()
           old='return [kind isEqualToString:@"CWLabExactGlass"];'
           assert old in s
-          p.write_text(s.replace(old,'return [kind isEqualToString:@"CWLabExactGlass"] || [kind isEqualToString:@"CWLabOpticsCandidate"];'))
+          s=s.replace(old,'return [kind isEqualToString:@"CWLabExactGlass"] || [kind isEqualToString:@"CWLabOpticsAccentOff"] || [kind isEqualToString:@"CWLabOpticsAccentOn"];')
+          old='    exactOriginal(object,sel,coder);'
+          assert s.count(old)==1
+          s=s.replace(old,'''    // The known style-2 path is identical for all three own descriptors.
+              // Modify only the confirmed bool while its actual encoder runs.
+              NSString *kind=nil;
+              SEL getKind=NSSelectorFromString(@"kind");
+              if(CWMethod(class_getInstanceMethod(object_getClass(object),getKind),'@',2))
+                  kind=((id(*)(id,SEL))objc_msgSend)(object,getKind);
+              BOOL off=[kind isEqualToString:@"CWLabOpticsAccentOff"];
+              BOOL on=[kind isEqualToString:@"CWLabOpticsAccentOn"];
+              if(!off&&!on){ exactOriginal(object,sel,coder); return; }
+              Class cls=NSClassFromString(@"CHSWidgetDescriptor");
+              Ivar ivar=cls?class_getInstanceVariable(cls,"_supportsAccentedContent"):NULL;
+              const char *type=ivar?ivar_getTypeEncoding(ivar):NULL;
+              SEL getter=NSSelectorFromString(@"supportsAccentedContent");
+              Method method=class_getInstanceMethod(object_getClass(object),getter);
+              if(!ivar||!type||strcmp(type,"B")||![object isKindOfClass:cls]||!CWMethod(method,'B',2)){
+                  os_log_error(OS_LOG_DEFAULT,"Optics accent ABI unavailable; unchanged");
+                  exactOriginal(object,sel,coder);return;
+              }
+              ptrdiff_t offset=ivar_getOffset(ivar);
+              if(offset<0||(size_t)offset+sizeof(_Bool)>class_getInstanceSize(cls)){
+                  exactOriginal(object,sel,coder);return;
+              }
+              char *storage=(char *)(__bridge void *)object+offset;
+              _Bool previous=0,requested=on;
+              memcpy(&previous,storage,sizeof(previous));
+              memcpy(storage,&requested,sizeof(requested));
+              @try{
+                  _Bool observed=((_Bool(*)(id,SEL))objc_msgSend)(object,getter);
+                  if(observed!=requested) memcpy(storage,&previous,sizeof(previous));
+                  os_log_info(OS_LOG_DEFAULT,"Optics accent %{public}@ old=%d requested=%d read=%d",kind,previous,requested,observed);
+                  exactOriginal(object,sel,coder);
+              } @finally { memcpy(storage,&previous,sizeof(previous)); }''')
+          p.write_text(s)
           PY
           python3 prepare-native-sdk.py
           brew install xcodegen
@@ -154,12 +195,15 @@ jobs:
           for p,b in zip(sys.argv[1:],('com.clearwidget.opticslab','com.clearwidget.opticslab.widget')):
               info=plistlib.loads((pathlib.Path(p)/'Info.plist').read_bytes())
               assert info['CFBundleIdentifier']==b, info
-              assert info['CFBundleShortVersionString']=='0.1.12', info
+              assert info['CFBundleShortVersionString']=='0.1.13', info
           binary=(pathlib.Path(sys.argv[2])/'NativeMaterialLabExtension').read_bytes()
-          for marker in (b'CWLabExactGlass',b'CWLabOpticsCandidate'): assert marker in binary, marker
+          for marker in (b'CWLabExactGlass',b'CWLabOpticsAccentOff',b'CWLabOpticsAccentOn'): assert marker in binary, marker
           # Short Swift strings can be encoded inline in machine instructions.
           source=pathlib.Path('Widget/LabWidget.swift').read_text()
           assert 'source: "TIMELINE"' in source and 'Text(entry.source)' in source
+          assert 'glassEffect(' not in source
+          assert source.count('.preferredBackgroundStyle(.blur)')==3
+          assert b'_supportsAccentedContent' in binary
           assert binary[:4] == bytes.fromhex('cffaedfe'), 'expected 64-bit Mach-O'
           assert int.from_bytes(binary[4:8], 'little') == 0x0100000c, 'expected arm64'
           extinfo=plistlib.loads((pathlib.Path(sys.argv[2])/'Info.plist').read_bytes())
@@ -167,12 +211,12 @@ jobs:
           PY
           mkdir Payload
           cp -R "$app" Payload/
-          zip -qry OpticsLab-0.1.12.ipa Payload
-          unzip -t OpticsLab-0.1.12.ipa
+          zip -qry OpticsLab-0.1.13.ipa Payload
+          unzip -t OpticsLab-0.1.13.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: OpticsLab-0.1.12
-          path: Research/NativeMaterialLab/OpticsLab-0.1.12.ipa
+          name: OpticsLab-0.1.13
+          path: Research/NativeMaterialLab/OpticsLab-0.1.13.ipa
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
