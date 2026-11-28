@@ -156,7 +156,14 @@ jobs:
               assert info['CFBundleIdentifier']==b, info
               assert info['CFBundleShortVersionString']=='0.1.12', info
           binary=(pathlib.Path(sys.argv[2])/'NativeMaterialLabExtension').read_bytes()
-          for marker in (b'CWLabExactGlass',b'CWLabOpticsCandidate',b'TIMELINE'): assert marker in binary, marker
+          for marker in (b'CWLabExactGlass',b'CWLabOpticsCandidate'): assert marker in binary, marker
+          # Short Swift strings can be encoded inline in machine instructions.
+          source=pathlib.Path('Widget/LabWidget.swift').read_text()
+          assert 'source: "TIMELINE"' in source and 'Text(entry.source)' in source
+          assert binary[:4] == bytes.fromhex('cffaedfe'), 'expected 64-bit Mach-O'
+          assert int.from_bytes(binary[4:8], 'little') == 0x0100000c, 'expected arm64'
+          extinfo=plistlib.loads((pathlib.Path(sys.argv[2])/'Info.plist').read_bytes())
+          assert extinfo['NSExtension']['NSExtensionPointIdentifier']=='com.apple.widgetkit-extension'
           PY
           mkdir Payload
           cp -R "$app" Payload/
