@@ -1,0 +1,175 @@
+name: Native optics physical IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [experiment/native-content-optics]
+    paths: ['.github/workflows/native-optics-device.yml']
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Research/NativeMaterialLab
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 27
+        run: |
+          python3 - <<'PY'
+          import glob, os, re, subprocess
+          choices=[]
+          for app in glob.glob('/Applications/Xcode*.app'):
+              p=app+'/Contents/Developer'
+              out=subprocess.run(['xcodebuild','-version'], env=dict(os.environ,DEVELOPER_DIR=p),capture_output=True,text=True).stdout
+              m=re.search(r'Xcode (\d+(?:\.\d+)*)',out)
+              if m and int(m[1].split('.')[0]) >= 27: choices.append((tuple(map(int,m[1].split('.'))),p))
+          assert choices, 'Xcode 27 required'
+          with open(os.environ['GITHUB_ENV'],'a') as f: f.write('DEVELOPER_DIR='+max(choices)[1]+'\n')
+          PY
+      - name: Prepare independent comparison and verified device SDK
+        run: |
+          cat > Widget/LabWidget.swift <<'SWIFT'
+          import AppIntents
+          import SwiftUI
+          import WidgetKit
+          
+          private struct OpticsConfiguration: WidgetConfigurationIntent {
+              static var title: LocalizedStringResource = "Comparación óptica"
+          }
+          private struct OpticsEntry: TimelineEntry {
+              let date: Date
+              let source: String
+          }
+          private struct OpticsProvider: AppIntentTimelineProvider {
+              func placeholder(in context: Context) -> OpticsEntry { .init(date: .now, source: "PLACEHOLDER") }
+              func snapshot(for configuration: OpticsConfiguration, in context: Context) async -> OpticsEntry { .init(date: .now, source: "SNAPSHOT") }
+              func timeline(for configuration: OpticsConfiguration, in context: Context) async -> Timeline<OpticsEntry> {
+                  Timeline(entries: [.init(date: .now, source: "TIMELINE")], policy: .never)
+              }
+          }
+          private struct OpticsContent: View {
+              let entry: OpticsEntry
+              let candidate: Bool
+              @Environment(\.widgetRenderingMode) private var mode
+              private var content: some View {
+                  VStack(spacing: 5) {
+                      Text(candidate ? "B · Vidrio" : "A · Control").font(.headline)
+                      Text(mode == .fullColor ? "FULL" : mode == .accented ? "ACCENT" : "OTHER")
+                      Text(entry.source).font(.caption2)
+                  }
+                  .font(.caption.monospaced())
+                  .foregroundStyle(.white)
+                  .unredacted()
+                  .frame(maxWidth: .infinity, maxHeight: .infinity)
+              }
+              var body: some View {
+                  Group {
+                      if candidate && mode == .fullColor {
+                          content.glassEffect(.clear, in: ContainerRelativeShape())
+                      } else {
+                          content
+                      }
+                  }
+                  .containerBackground(for: .widget) { Color.clear }
+              }
+          }
+          private struct HostControl: Widget {
+              var body: some WidgetConfiguration {
+                  AppIntentConfiguration(kind: "CWLabExactGlass", intent: OpticsConfiguration.self, provider: OpticsProvider()) { entry in
+                      OpticsContent(entry: entry, candidate: false)
+                  }
+                  .configurationDisplayName("A · Control")
+                  .description("Material nativo sin cambios.")
+                  .supportedFamilies([.systemSmall])
+                  .contentMarginsDisabled()
+                  .preferredBackgroundStyle(.blur)
+              }
+          }
+          private struct ContentGlass: Widget {
+              var body: some WidgetConfiguration {
+                  AppIntentConfiguration(kind: "CWLabOpticsCandidate", intent: OpticsConfiguration.self, provider: OpticsProvider()) { entry in
+                      OpticsContent(entry: entry, candidate: true)
+                  }
+                  .configurationDisplayName("B · Vidrio")
+                  .description("Mismo material nativo con vidrio sobre el contenido en Original.")
+                  .supportedFamilies([.systemSmall])
+                  .contentMarginsDisabled()
+                  .preferredBackgroundStyle(.blur)
+              }
+          }
+          @main
+          struct OpticsWidgets: WidgetBundle {
+              init() { CWLabInstall() }
+              var body: some Widget {
+                  HostControl()
+                  ContentGlass()
+              }
+          }
+          SWIFT
+          cat > App/LabApp.swift <<'SWIFT'
+          import SwiftUI
+          import WidgetKit
+          @main
+          struct OpticsApp: App {
+              var body: some Scene {
+                  WindowGroup {
+                      NavigationStack {
+                          List {
+                              Text("Agregá los widgets A · Control y B · Vidrio juntos en la misma pantalla de inicio.")
+                              Text("En Original, compará el brillo. Cambiá a Transparente y repetí. Los dos deben mostrar TIMELINE.")
+                              Button("Recargar widgets") { WidgetCenter.shared.reloadAllTimelines() }
+                          }.navigationTitle("Prueba de vidrio")
+                      }
+                  }
+              }
+          }
+          SWIFT
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('project.yml')
+          s=p.read_text().replace('0.1.11','0.1.12').replace("'12'","'13'").replace('com.clearwidget.materiallab','com.clearwidget.opticslab').replace('CFBundleDisplayName: Material Lab','CFBundleDisplayName: Optics Lab')
+          p.write_text(s)
+          p=Path('Widget/NativeDescriptorLab.m')
+          s=p.read_text()
+          old='return [kind isEqualToString:@"CWLabExactGlass"];'
+          assert old in s
+          p.write_text(s.replace(old,'return [kind isEqualToString:@"CWLabExactGlass"] || [kind isEqualToString:@"CWLabOpticsCandidate"];'))
+          PY
+          python3 prepare-native-sdk.py
+          brew install xcodegen
+          xcodegen generate
+      - name: Build arm64 IPA
+        run: |
+          set -o pipefail
+          xcodebuild -project NativeMaterialLab.xcodeproj -scheme NativeMaterialLab -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO SWIFT_INCLUDE_PATHS="$PWD/build-local-sdk" build | tee device-build.log
+      - name: Verify and package
+        run: |
+          app=build/Build/Products/Release-iphoneos/NativeMaterialLab.app
+          ext="$app/PlugIns/NativeMaterialLabExtension.appex"
+          test -f "$ext/NativeMaterialLabExtension"
+          python3 - "$app" "$ext" <<'PY'
+          import pathlib, plistlib, sys
+          for p,b in zip(sys.argv[1:],('com.clearwidget.opticslab','com.clearwidget.opticslab.widget')):
+              info=plistlib.loads((pathlib.Path(p)/'Info.plist').read_bytes())
+              assert info['CFBundleIdentifier']==b, info
+              assert info['CFBundleShortVersionString']=='0.1.12', info
+          binary=(pathlib.Path(sys.argv[2])/'NativeMaterialLabExtension').read_bytes()
+          for marker in (b'CWLabExactGlass',b'CWLabOpticsCandidate',b'TIMELINE'): assert marker in binary, marker
+          PY
+          mkdir Payload
+          cp -R "$app" Payload/
+          zip -qry OpticsLab-0.1.12.ipa Payload
+          unzip -t OpticsLab-0.1.12.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpticsLab-0.1.12
+          path: Research/NativeMaterialLab/OpticsLab-0.1.12.ipa
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: OpticsLab-build-log
+          path: Research/NativeMaterialLab/device-build.log
+          if-no-files-found: ignore
