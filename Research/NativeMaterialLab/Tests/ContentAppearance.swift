@@ -10,31 +10,37 @@ private struct Configuration: WidgetConfigurationIntent {
 
 private struct Entry: TimelineEntry {
     let date: Date
+    let source: String
 }
 
 private struct Provider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> Entry { Entry(date: .now) }
-    func snapshot(for configuration: Configuration, in context: Context) async -> Entry { Entry(date: .now) }
+    func placeholder(in context: Context) -> Entry { Entry(date: .now, source: "PLACEHOLDER") }
+    func snapshot(for configuration: Configuration, in context: Context) async -> Entry { Entry(date: .now, source: "SNAPSHOT") }
     func timeline(for configuration: Configuration, in context: Context) async -> Timeline<Entry> {
-        Timeline(entries: [Entry(date: .now)], policy: .never)
+        Timeline(entries: [Entry(date: .now, source: "TIMELINE")], policy: .never)
     }
 }
 
 private struct ComparisonContent: View {
+    let entry: Entry
     @Environment(\.widgetRenderingMode) private var mode
     private var content: some View {
-        Text(mode == .fullColor ? "FULL" : mode == .accented ? "ACCENT" : "OTHER")
+        Text((mode == .fullColor ? "FULL" : mode == .accented ? "ACCENT" : "OTHER") + "\n" + entry.source)
+            .multilineTextAlignment(.center)
+            .unredacted()
             .font(.caption.monospaced().bold())
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .containerBackground(for: .widget) { Color.clear }
     }
     var body: some View {
-        if sample == "CANDIDATE" && mode == .fullColor {
-            content.glassEffect(.clear, in: ContainerRelativeShape())
-        } else {
-            content
+        Group {
+            if sample == "CANDIDATE" && mode == .fullColor {
+                content.glassEffect(.clear, in: ContainerRelativeShape())
+            } else {
+                content
+            }
         }
+        .containerBackground(for: .widget) { Color.clear }
     }
 }
 
@@ -42,14 +48,14 @@ private struct ComparisonContent: View {
 struct ComparisonWidget: Widget {
     init() { CWLabInstall() }
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: sample == "HOST" ? "CWLabExactGlass" : "CWLabContentGlass",
-                               intent: Configuration.self, provider: Provider()) { _ in
-            ComparisonContent()
+        AppIntentConfiguration(kind: sample == "CLEAR" ? "CWLabContentGlass" : "CWLabExactGlass",
+                               intent: Configuration.self, provider: Provider()) { entry in
+            ComparisonContent(entry: entry)
         }
         .configurationDisplayName("Exact Glass")
         .description("Appearance comparison")
         .supportedFamilies([.systemSmall])
         .contentMarginsDisabled()
-        .preferredBackgroundStyle(sample == "HOST" ? .blur : .transparent)
+        .preferredBackgroundStyle(sample == "CLEAR" ? .transparent : .blur)
     }
 }
