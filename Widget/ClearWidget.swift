@@ -476,16 +476,19 @@ private struct NavigationRail: View {
 // A single registered kind exposes both sizes, with independent rendering.
 private struct FamilyRoot: View {
     @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
     let entry: Entry
     var body: some View {
-        content.background {
-            if entry.appearance == .liquidGlass {
-                // Apple's native optical material only. No image, gradients, or
-                // simulated blur. WidgetKit may decline to composite this effect.
-                Color.clear
-                    .glassEffect(.clear, in: ContainerRelativeShape())
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+        if entry.appearance == .liquidGlass && renderingMode == .fullColor {
+            content.glassEffect(.clear, in: ContainerRelativeShape())
+        } else {
+            content.background {
+                if entry.appearance == .liquidGlass {
+                    Color.clear
+                        .glassEffect(.clear, in: ContainerRelativeShape())
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             }
         }
     }
