@@ -4,6 +4,10 @@ import WidgetKit
 
 private enum LabVariant: String {
     case exact = "CWLabExactGlass"
+    case vibrant = "CWLabExactVibrant"
+    case accented = "CWLabExactAccented"
+    case both = "CWLabExactBoth"
+    case fixed = "CWLabExactFixedBackground"
     case system = "CWLabSystem"
     case clear = "CWLabClear"
     case blur = "CWLabBlur"
@@ -18,6 +22,10 @@ private enum LabVariant: String {
     var label: String {
         switch self {
         case .exact: return "Cristal original"
+        case .vibrant: return "Vibrante"
+        case .accented: return "Acentuado"
+        case .both: return "Combinado"
+        case .fixed: return "Fondo fijo"
         case .system: return "Sistema"
         case .clear: return "Clear"
         case .blur: return "Blur"
@@ -173,6 +181,10 @@ struct NativeMaterialLabWidgets: WidgetBundle {
     init() { CWLabInstall() }
     var body: some Widget {
         ExactGlassLabWidget(variant: .exact)
+        ExactGlassLabWidget(variant: .vibrant)
+        ExactGlassLabWidget(variant: .accented)
+        ExactGlassLabWidget(variant: .both)
+        ExactGlassLabWidget(variant: .fixed)
         SystemLabWidget()
         ClearLabWidget()
         BlurLabWidget()

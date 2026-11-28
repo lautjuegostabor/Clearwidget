@@ -21,6 +21,12 @@ int main(void) {
             NSCAssert(CWLabStyleForKind(kind)==0,@"no legacy Clear or Blur path");
         }
         NSCAssert(!CWLabUsesExactStyleForKind(nil),@"nil ignored");
+        NSCAssert(CWLabOpticalCandidateForKind(@"CWLabExactVibrant")==1 && CWLabUsesExactStyleForKind(@"CWLabExactVibrant") && CWLabStyleForKind(@"CWLabExactVibrant")==0,@"candidate isolated");
+        NSCAssert(CWLabOpticalCandidateForKind(@"CWLabExactAccented")==2 && CWLabUsesExactStyleForKind(@"CWLabExactAccented") && CWLabStyleForKind(@"CWLabExactAccented")==0,@"candidate isolated");
+        NSCAssert(CWLabOpticalCandidateForKind(@"CWLabExactBoth")==3 && CWLabUsesExactStyleForKind(@"CWLabExactBoth") && CWLabStyleForKind(@"CWLabExactBoth")==0,@"candidate isolated");
+        NSCAssert(CWLabOpticalCandidateForKind(@"CWLabExactFixedBackground")==4 && CWLabUsesExactStyleForKind(@"CWLabExactFixedBackground") && CWLabStyleForKind(@"CWLabExactFixedBackground")==0,@"candidate isolated");
+        NSCAssert(CWLabOpticalCandidateForKind(@"CWLabExactGlass")==0,@"baseline unchanged");
+        NSCAssert(CWLabOpticalCandidateForKind(@"ClearWidget")==0,@"production untouched");
         NSString *report=CWLabTestTrace();
         NSCAssert([report containsString:@"object glassOptions"],@"object key traced");
         NSCAssert([report containsString:@"filterStyle = 3"],@"optical integer traced");

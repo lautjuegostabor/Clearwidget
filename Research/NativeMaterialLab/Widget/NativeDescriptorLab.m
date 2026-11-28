@@ -17,8 +17,15 @@ NSInteger CWLabStyleForKind(NSString *kind) {
     if ([kind isEqualToString:@"CWLabBlur"]) return 2;
     return 0;
 }
+NSUInteger CWLabOpticalCandidateForKind(NSString *kind) {
+    if ([kind isEqualToString:@"CWLabExactVibrant"]) return 1;
+    if ([kind isEqualToString:@"CWLabExactAccented"]) return 2;
+    if ([kind isEqualToString:@"CWLabExactBoth"]) return 3;
+    if ([kind isEqualToString:@"CWLabExactFixedBackground"]) return 4;
+    return 0;
+}
 BOOL CWLabUsesExactStyleForKind(NSString *kind) {
-    return [kind isEqualToString:@"CWLabExactGlass"];
+    return [kind isEqualToString:@"CWLabExactGlass"] || CWLabOpticalCandidateForKind(kind)!=0;
 }
 static BOOL CWMethod(Method method, char result, unsigned n) {
     if (!method || method_getNumberOfArguments(method) != n) return NO;
@@ -76,11 +83,67 @@ static id CWStyledDescriptor(id descriptor, NSInteger style) {
     return copy;
 }
 
+// These are real descriptor fields on 27.2.1, not host glass/tint setters.
+static NSUInteger CWCandidate(id descriptor) {
+    Class cls=NSClassFromString(@"CHSWidgetDescriptor");
+    SEL sel=NSSelectorFromString(@"kind");
+    if(!cls || ![descriptor isKindOfClass:cls] ||
+       !CWMethod(class_getInstanceMethod(object_getClass(descriptor),sel),'@',2)) return 0;
+    id kind=((id(*)(id,SEL))objc_msgSend)(descriptor,sel);
+    return [kind isKindOfClass:NSString.class]?CWLabOpticalCandidateForKind(kind):0;
+}
+static BOOL CWReadBool(id obj,NSString *key,BOOL *value) {
+    SEL sel=NSSelectorFromString(key);
+    Method m=class_getInstanceMethod(object_getClass(obj),sel);
+    if(CWMethod(m,'B',2)){*value=((_Bool(*)(id,SEL))objc_msgSend)(obj,sel);return YES;}
+    if(CWMethod(m,'c',2)){*value=((signed char(*)(id,SEL))objc_msgSend)(obj,sel)!=0;return YES;}
+    return NO;
+}
+static BOOL CWReadOptics(id obj,BOOL *v,BOOL *a,BOOL *r) {
+    return CWReadBool(obj,@"supportsVibrantContent",v) &&
+        CWReadBool(obj,@"supportsAccentedContent",a) &&
+        CWReadBool(obj,@"isBackgroundRemovable",r);
+}
+static BOOL CWCheckOptics(id obj,BOOL v,BOOL a,BOOL r) {
+    BOOL vv=NO,aa=NO,rr=NO;
+    return obj && CWReadOptics(obj,&vv,&aa,&rr) && vv==v && aa==a && rr==r &&
+        [[obj valueForKey:@"preferredBackgroundStyle"] integerValue]==2;
+}
+static id CWOpticalCopy(id descriptor,NSUInteger candidate,NSString **status) {
+    @try {
+        BOOL v=NO,a=NO,r=NO;
+        if(!CWReadOptics(descriptor,&v,&a,&r)){*status=@"original getters missing";return nil;}
+        BOOL originalV=v,originalA=a,originalR=r;
+        if(candidate&1)v=!v;
+        if(candidate&2)a=!a;
+        if(candidate==4)r=!r;
+        id m=[descriptor mutableCopy];
+        if(!m || m==descriptor || !CWSetStyle(m,2) ||
+           !CWSetBool(m,NSSelectorFromString(@"setSupportsVibrantContent:"),v) ||
+           !CWSetBool(m,NSSelectorFromString(@"setSupportsAccentedContent:"),a) ||
+           !CWSetBool(m,NSSelectorFromString(@"setBackgroundRemovable:"),r) ||
+           !CWCheckOptics(m,v,a,r)){*status=@"mutable readback failed";return nil;}
+        id frozen=[m copy];
+        Class cls=NSClassFromString(@"CHSWidgetDescriptor");
+        if(!cls || object_getClass(frozen)!=cls || !CWCheckOptics(frozen,v,a,r)){
+            *status=@"immutable readback failed";return nil;
+        }
+        NSError *error=nil;
+        NSData *bytes=[NSKeyedArchiver archivedDataWithRootObject:frozen requiringSecureCoding:YES error:&error];
+        if(!bytes || error){*status=@"secure encode failed";return nil;}
+        id decoded=[NSKeyedUnarchiver unarchivedObjectOfClass:cls fromData:bytes error:&error];
+        if(error || object_getClass(decoded)!=cls || CWCandidate(decoded)!=candidate || !CWCheckOptics(decoded,v,a,r)){
+            *status=@"secure round-trip rejected";return nil;
+        }
+        *status=[NSString stringWithFormat:@"OK style=2 vibrant %d->%d accented %d->%d removable %d->%d",originalV,v,originalA,a,originalR,r];
+        return decoded;
+    } @catch(NSException *e){*status=[@"exception: " stringByAppendingString:e.name];return nil;}
+}
 // Local metadata-only trace of the actual descriptor result. No host mutation.
 static NSString * const CWTraceKey=@"CWLabArchiveTrace.v1";
 static BOOL CWOpticalKey(NSString *key) {
     NSString *s=key.lowercaseString;
-    for (NSString *t in @[@"glass",@"tint",@"render",@"display",@"scheme",@"appearance",
+    for (NSString *t in @[@"glass",@"tint",@"render",@"display",@"scheme",@"appearance",@"accent",@"spatial",
         @"background",@"subdued",@"whitepoint",@"white_point",@"contrast",@"vibran",
         @"transparent",@"filterstyle",@"material",@"specular",@"shadow"]) {
         if ([s containsString:t]) return YES;
@@ -137,7 +200,8 @@ static BOOL CWOpticalKey(NSString *key) {
 - (void)encodeFloat:(float)v forKey:(NSString *)k {[self scalar:k type:@"float" value:@(v).stringValue];[super encodeFloat:v forKey:k];}
 - (void)encodeDouble:(double)v forKey:(NSString *)k {[self scalar:k type:@"double" value:@(v).stringValue];[super encodeDouble:v forKey:k];}
 - (NSString *)reportWithStatus:(NSString *)status {
-    NSMutableString *out=[NSMutableString stringWithFormat:@"NativeMaterialLab 0.1.8\nLocal archive of real DescriptorFetchResult; not proof of host acceptance.\nOS: %@\nStatus: %@\nExact encoder observed: %@\n",NSProcessInfo.processInfo.operatingSystemVersionString,status,self.sawExact?@"YES":@"NO"];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"NativeMaterialLab 0.1.9\nLocal archive of real DescriptorFetchResult; not proof of host acceptance.\nOS: %@\nStatus: %@\nExact encoder observed: %@\n",NSProcessInfo.processInfo.operatingSystemVersionString,status,self.sawExact?@"YES":@"NO"];
+    [out appendFormat:@"Captured: %@\n",NSDate.date];
     BOOL truncated=NO;
     for(NSArray<NSString *> *group in @[self.optical.array?:@[],self.other.array?:@[]]){
         for(NSString *line in group){
@@ -186,9 +250,19 @@ NSString *CWLabTestTrace(void){
         NSMutableArray *descriptors=[NSMutableArray array];
         for (id descriptor in (NSArray *)object) {
             NSInteger style=CWStyle(descriptor);
-            id next=style ? CWStyledDescriptor(descriptor,style) : descriptor;
-            if (!next) { self.failed=YES; break; }
-            if (style) self.replacements++;
+            NSUInteger candidate=CWCandidate(descriptor);
+            id next=descriptor;
+            if(candidate){
+                NSString *status=nil;
+                id changed=CWOpticalCopy(descriptor,candidate,&status);
+                [self record:[NSString stringWithFormat:@"candidate %lu: %@",(unsigned long)candidate,status?:@"unknown"] priority:YES];
+                if(changed){next=changed;self.replacements++;}
+                // A rejected candidate stays an unmodified exact-glass control.
+            } else if(style) {
+                next=CWStyledDescriptor(descriptor,style);
+                if(!next){self.failed=YES;break;}
+                self.replacements++;
+            }
             [descriptors addObject:next];
         }
         [super encodeObject:self.failed ? object : [descriptors copy] forKey:key];
