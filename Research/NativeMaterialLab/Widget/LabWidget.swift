@@ -4,6 +4,8 @@ import WidgetKit
 
 private enum LabVariant: String {
     case exact = "CWLabExactGlass"
+    case lightScheme = "CWLabExactLightScheme"
+    case darkScheme = "CWLabExactDarkScheme"
     case vibrant = "CWLabExactVibrant"
     case accented = "CWLabExactAccented"
     case both = "CWLabExactBoth"
@@ -19,9 +21,19 @@ private enum LabVariant: String {
     case hostGlassSmall = "CWLabNativeSDKSmall"
     case hostGlassMedium = "CWLabNativeSDKMedium"
 
+    var preferredScheme: ColorScheme? {
+        switch self {
+        case .lightScheme: return .light
+        case .darkScheme: return .dark
+        default: return nil
+        }
+    }
+
     var label: String {
         switch self {
         case .exact: return "Cristal original"
+        case .lightScheme: return "Cristal claro"
+        case .darkScheme: return "Cristal oscuro"
         case .vibrant: return "Vibrante"
         case .accented: return "Acentuado"
         case .both: return "Combinado"
@@ -53,6 +65,7 @@ private struct LabProvider: TimelineProvider {
 private struct LabContent: View {
     let variant: LabVariant
     @Environment(\.widgetRenderingMode) private var rendering
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.showsWidgetContainerBackground) private var showsBackground
     private var renderingName: String {
         switch rendering {
@@ -69,6 +82,7 @@ private struct LabContent: View {
             Text(variant.label).font(.headline)
             Text(renderingName).font(.caption.monospaced())
             Text(showsBackground ? "Fondo visible" : "Fondo oculto").font(.caption2)
+            Text("Contenido: " + (colorScheme == .light ? "claro" : "oscuro")).font(.caption2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .containerBackground(for: .widget) {
@@ -169,6 +183,7 @@ private struct ExactGlassLabWidget: Widget {
         AppIntentConfiguration(kind: variant.rawValue, intent: ExactMaterialIntent.self, provider: ExactMaterialProvider()) { _ in
             LabContent(variant: variant)
                 .widgetURL(traceURL())
+                .preferredColorScheme(variant.preferredScheme)
         }
         .configurationDisplayName("Lab · " + variant.label)
         .description("Cristal nativo sin compensación. Toca para abrir el informe del descriptor.")
@@ -181,10 +196,8 @@ struct NativeMaterialLabWidgets: WidgetBundle {
     init() { CWLabInstall() }
     var body: some Widget {
         ExactGlassLabWidget(variant: .exact)
-        ExactGlassLabWidget(variant: .vibrant)
-        ExactGlassLabWidget(variant: .accented)
-        ExactGlassLabWidget(variant: .both)
-        ExactGlassLabWidget(variant: .fixed)
+        ExactGlassLabWidget(variant: .lightScheme)
+        ExactGlassLabWidget(variant: .darkScheme)
         SystemLabWidget()
         ClearLabWidget()
         BlurLabWidget()

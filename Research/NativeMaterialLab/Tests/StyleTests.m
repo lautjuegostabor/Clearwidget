@@ -26,6 +26,9 @@ int main(void) {
         NSCAssert(CWLabOpticalCandidateForKind(@"CWLabExactBoth")==3 && CWLabUsesExactStyleForKind(@"CWLabExactBoth") && CWLabStyleForKind(@"CWLabExactBoth")==0,@"candidate isolated");
         NSCAssert(CWLabOpticalCandidateForKind(@"CWLabExactFixedBackground")==4 && CWLabUsesExactStyleForKind(@"CWLabExactFixedBackground") && CWLabStyleForKind(@"CWLabExactFixedBackground")==0,@"candidate isolated");
         NSCAssert(CWLabOpticalCandidateForKind(@"CWLabExactGlass")==0,@"baseline unchanged");
+        for(NSString *kind in @[@"CWLabExactLightScheme",@"CWLabExactDarkScheme"]){
+            NSCAssert(CWLabUsesExactStyleForKind(kind) && CWLabStyleForKind(kind)==0 && CWLabOpticalCandidateForKind(kind)==0,@"same exact descriptor, no flag mutations");
+        }
         NSCAssert(CWLabOpticalCandidateForKind(@"ClearWidget")==0,@"production untouched");
         NSString *report=CWLabTestTrace();
         NSCAssert([report containsString:@"object glassOptions"],@"object key traced");

@@ -25,7 +25,10 @@ NSUInteger CWLabOpticalCandidateForKind(NSString *kind) {
     return 0;
 }
 BOOL CWLabUsesExactStyleForKind(NSString *kind) {
-    return [kind isEqualToString:@"CWLabExactGlass"] || CWLabOpticalCandidateForKind(kind)!=0;
+    return [kind isEqualToString:@"CWLabExactGlass"] ||
+        [kind isEqualToString:@"CWLabExactLightScheme"] ||
+        [kind isEqualToString:@"CWLabExactDarkScheme"] ||
+        CWLabOpticalCandidateForKind(kind)!=0;
 }
 static BOOL CWMethod(Method method, char result, unsigned n) {
     if (!method || method_getNumberOfArguments(method) != n) return NO;
@@ -200,7 +203,7 @@ static BOOL CWOpticalKey(NSString *key) {
 - (void)encodeFloat:(float)v forKey:(NSString *)k {[self scalar:k type:@"float" value:@(v).stringValue];[super encodeFloat:v forKey:k];}
 - (void)encodeDouble:(double)v forKey:(NSString *)k {[self scalar:k type:@"double" value:@(v).stringValue];[super encodeDouble:v forKey:k];}
 - (NSString *)reportWithStatus:(NSString *)status {
-    NSMutableString *out=[NSMutableString stringWithFormat:@"NativeMaterialLab 0.1.9\nLocal archive of real DescriptorFetchResult; not proof of host acceptance.\nOS: %@\nStatus: %@\nExact encoder observed: %@\n",NSProcessInfo.processInfo.operatingSystemVersionString,status,self.sawExact?@"YES":@"NO"];
+    NSMutableString *out=[NSMutableString stringWithFormat:@"NativeMaterialLab 0.1.10\nLocal archive of real DescriptorFetchResult; not proof of host acceptance.\nOS: %@\nStatus: %@\nExact encoder observed: %@\n",NSProcessInfo.processInfo.operatingSystemVersionString,status,self.sawExact?@"YES":@"NO"];
     [out appendFormat:@"Captured: %@\n",NSDate.date];
     BOOL truncated=NO;
     for(NSArray<NSString *> *group in @[self.optical.array?:@[],self.other.array?:@[]]){

@@ -18,7 +18,7 @@ private struct LabView: View {
             List {
                 Section("Comparación aislada") {
                     Text("Cristal original: agrega Lab · Cristal original (tamaño pequeño) con apariencia global normal. El sistema recibe el descriptor original sin capas de color.")
-                    Text("Con los iconos en Original, compara Cristal original con Vibrante, Acentuado, Combinado y Fondo fijo. Todos conservan el estilo de fondo 2; no hay capas blancas. Si una mutación falla, su widget vuelve al control.")
+                    Text("Con los iconos en Original, compara Cristal original, Cristal claro y Cristal oscuro. Se conserva el descriptor de estilo 2. Las variantes sólo solicitan al sistema una preferencia cromática de contenido; iOS puede ignorarla para el fondo.")
                     Text("Clear: descriptor transparente, estilo 1.")
                     Text("Blur: descriptor translúcido, estilo 2.")
                     Text("Material Apple S/M: referencias previas.")
@@ -38,7 +38,7 @@ private struct LabView: View {
                     }
                     Text(result).font(.footnote)
                 }
-                Section("Archivo real · 0.1.9") {
+                Section("Archivo real · 0.1.10") {
                     Text("Añade Cristal original. Si no aparece el informe, pulsa Actualizar y toca el widget en inicio.")
                     Button("Solicitar recarga de vistas") {
                         WidgetCenter.shared.reloadAllTimelines()
@@ -52,7 +52,7 @@ private struct LabView: View {
                         UIPasteboard.general.string = archiveTrace + "\n\n" + CWLabRuntimeInventory()
                     }.disabled(archiveTrace.isEmpty)
                 }
-                Section("Diagnóstico de cristal · 0.1.9") {
+                Section("Diagnóstico de cristal · 0.1.10") {
                     Button("Inspeccionar ChronoServices") { inventory = CWLabRuntimeInventory() }
                     Text("Consulta firmas y objetos temporales de color. No cambia la apariencia ni envía parámetros a SpringBoard.").font(.caption)
                     if !inventory.isEmpty {
