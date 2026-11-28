@@ -5,8 +5,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: '5.0'
-    MARKETING_VERSION: '0.1.7'
-    CURRENT_PROJECT_VERSION: '8'
+    MARKETING_VERSION: '0.1.8'
+    CURRENT_PROJECT_VERSION: '9'
     CODE_SIGNING_ALLOWED: 'NO'
 targets:
   NativeMaterialLab:
@@ -23,9 +23,12 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Material Lab
-        CFBundleShortVersionString: '0.1.7'
-        CFBundleVersion: '8'
+        CFBundleShortVersionString: '0.1.8'
+        CFBundleVersion: '9'
         UILaunchScreen: {}
+        CFBundleURLTypes:
+          - CFBundleURLName: com.clearwidget.materiallab.trace
+            CFBundleURLSchemes: [cwmateralab]
     dependencies:
       - target: NativeMaterialLabExtension
         embed: true
@@ -47,8 +50,8 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: Material Lab
-        CFBundleShortVersionString: '0.1.7'
-        CFBundleVersion: '8'
+        CFBundleShortVersionString: '0.1.8'
+        CFBundleVersion: '9'
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
 schemes:

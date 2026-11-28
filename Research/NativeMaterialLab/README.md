@@ -34,3 +34,6 @@ The two new fixed-family kinds use the exported WidgetKit preferredBackgroundSty
 
 ## 0.1.5 — Compare lighter materials
 Four fixed variants on the previously working Clear descriptor: white tint 8%/16%, Ultra Thin Material opacity 50%/85%. Original Clear and host Blur remain unchanged. The opacity controls the SwiftUI material layer, not the host blur radius. Whether the material samples the real Home Screen behind the extension is unverified. No wallpaper capture or synthetic image.
+
+## 0.1.8 — real descriptor serialization observation
+Retain the exact native material (style 2); remove the four exact white compensations. Instrument the existing local secure archive of the actual descriptor-fetch result: record encoded key names, object classes, optical scalar values, and exact-descriptor ivar metadata. No guessed optical field is changed. A local secure round-trip is not host acceptance. Tap the exact baseline widget to open a bounded, metadata-only trace in the lab app; reload if the trace is not yet present. Copy the combined report with the runtime inventory. No changes to production.

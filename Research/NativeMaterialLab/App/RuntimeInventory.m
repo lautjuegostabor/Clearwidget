@@ -30,6 +30,21 @@ static void CWListClass(NSMutableString *out, Class cls, BOOL all) {
         for(NSString *line in [lines sortedArrayUsingSelector:@selector(compare:)]) [out appendFormat:@"%@\n",line];
     }
 }
+static void CWListMetadata(NSMutableString *out,Class cls){
+    if(!cls)return;
+    [out appendFormat:@"secureCoding=%d copying=%d mutableCopying=%d\n",class_conformsToProtocol(cls,@protocol(NSSecureCoding)),class_conformsToProtocol(cls,@protocol(NSCopying)),class_conformsToProtocol(cls,@protocol(NSMutableCopying))];
+    for(Class c=cls;c && c!=NSObject.class;c=class_getSuperclass(c)){
+        unsigned n=0; Ivar *ivars=class_copyIvarList(c,&n);
+        for(unsigned i=0;i<n;i++) [out appendFormat:@"ivar %@ %s : %s\n",NSStringFromClass(c),ivar_getName(ivars[i]),ivar_getTypeEncoding(ivars[i])];
+        free(ivars);
+        objc_property_t *props=class_copyPropertyList(c,&n);
+        for(unsigned i=0;i<n;i++) [out appendFormat:@"property %@ %s : %s\n",NSStringFromClass(c),property_getName(props[i]),property_getAttributes(props[i])?:"?"];
+        free(props);
+        Protocol *__unsafe_unretained *protocols=class_copyProtocolList(c,&n);
+        for(unsigned i=0;i<n;i++) [out appendFormat:@"protocol %@ %s\n",NSStringFromClass(c),protocol_getName(protocols[i])];
+        free(protocols);
+    }
+}
 // Only inspect metadata and temporary local objects. No XPC or host mutation.
 static BOOL CWSignature(Class cls, SEL selector, const char *ret, const char **args, unsigned count) {
     Method method=class_getInstanceMethod(cls,selector);
@@ -176,10 +191,11 @@ NSString *CWLabRuntimeInventory(void) {
     if (!handle) handle=dlopen("/System/Library/PrivateFrameworks/ChronoServices.framework/ChronoServices",RTLD_LAZY|RTLD_LOCAL);
     [out appendFormat:@"ChronoServices: %@\n",handle?@"loaded":@"not loaded"];
     // First inspect declarations; then test local tint value objects only.
-    for (NSString *name in @[@"CHSGlassOptions",@"CHSMutableGlassOptions",@"CHSWidgetTintParameters",@"CHSMutableWidgetTintParameters",@"CHSBaseDescriptor",@"CHSWidgetDescriptor",@"CHSMutableWidgetDescriptor",@"CHSConfiguredWidgetDescriptor",@"CHSMutableConfiguredWidgetDescriptor",@"CHSWidgetRenderScheme",@"CHSMutableWidgetRenderScheme",@"CHSScreenshotPresentationAttributes",@"CHSMutableScreenshotPresentationAttributes",@"CHSChronoServicesConnection"]) {
+    for (NSString *name in @[@"CHSGlassOptions",@"CHSMutableGlassOptions",@"CHSWidgetTintParameters",@"CHSMutableWidgetTintParameters",@"CHSBaseDescriptor",@"CHSWidgetDescriptor",@"CHSMutableWidgetDescriptor",@"CHSConfiguredWidgetDescriptor",@"CHSMutableConfiguredWidgetDescriptor",@"CHSWidgetRenderScheme",@"CHSMutableWidgetRenderScheme",@"CHSWidgetDisplayProperties",@"CHSMutableWidgetDisplayProperties",@"CHSColorSchemePolicy",@"CHSScreenshotPresentationAttributes",@"CHSMutableScreenshotPresentationAttributes",@"CHSChronoServicesConnection"]) {
         Class cls=NSClassFromString(name);
         [out appendFormat:@"\n%@ %@\n",name,cls?@"":@"(unavailable)"];
-        CWListClass(out,cls,[name containsString:@"GlassOptions"] || [name containsString:@"TintParameters"]);
+        CWListMetadata(out,cls);
+        CWListClass(out,cls,YES);
     }
     CWGlassValues(out);
     CWDescriptorValues(out);

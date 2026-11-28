@@ -17,11 +17,17 @@ int main(void) {
             NSCAssert(!CWLabUsesExactStyleForKind(kind),@"original encoder must not modify controls");
         }
         for(NSString *kind in @[@"CWLabExactGlassLight6",@"CWLabExactGlassLight12",@"CWLabExactGlassLight20",@"CWLabExactGlassLight30"]) {
-            NSCAssert(CWLabUsesExactStyleForKind(kind),@"same exact native glass descriptor");
+            NSCAssert(!CWLabUsesExactStyleForKind(kind),@"obsolete lightening variants must not be patched");
             NSCAssert(CWLabStyleForKind(kind)==0,@"no legacy Clear or Blur path");
         }
         NSCAssert(!CWLabUsesExactStyleForKind(nil),@"nil ignored");
-        NSLog(@"Scope tests passed; exact variant isolated.");
+        NSString *report=CWLabTestTrace();
+        NSCAssert([report containsString:@"object glassOptions"],@"object key traced");
+        NSCAssert([report containsString:@"filterStyle = 3"],@"optical integer traced");
+        NSCAssert([report containsString:@"wantsSubduedGlass = 1"],@"optical boolean traced");
+        NSCAssert(![report containsString:@"private-test-value"],@"no object contents exposed");
+        NSCAssert([report containsString:@"mock only"],@"mock status distinguished");
+        NSLog(@"Scope and archive trace tests passed; exact variant isolated.");
     }
     return 0;
 }

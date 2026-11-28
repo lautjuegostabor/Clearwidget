@@ -4,10 +4,6 @@ import WidgetKit
 
 private enum LabVariant: String {
     case exact = "CWLabExactGlass"
-    case exactLight6 = "CWLabExactGlassLight6"
-    case exactLight12 = "CWLabExactGlassLight12"
-    case exactLight20 = "CWLabExactGlassLight20"
-    case exactLight30 = "CWLabExactGlassLight30"
     case system = "CWLabSystem"
     case clear = "CWLabClear"
     case blur = "CWLabBlur"
@@ -19,23 +15,9 @@ private enum LabVariant: String {
     case hostGlassSmall = "CWLabNativeSDKSmall"
     case hostGlassMedium = "CWLabNativeSDKMedium"
 
-    var lightening: Double {
-        switch self {
-        case .exactLight6: return 0.06
-        case .exactLight12: return 0.12
-        case .exactLight20: return 0.20
-        case .exactLight30: return 0.30
-        default: return 0
-        }
-    }
-
     var label: String {
         switch self {
         case .exact: return "Cristal original"
-        case .exactLight6: return "Cristal +6%"
-        case .exactLight12: return "Cristal +12%"
-        case .exactLight20: return "Cristal +20%"
-        case .exactLight30: return "Cristal +30%"
         case .system: return "Sistema"
         case .clear: return "Clear"
         case .blur: return "Blur"
@@ -81,14 +63,6 @@ private struct LabContent: View {
             Text(showsBackground ? "Fondo visible" : "Fondo oculto").font(.caption2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background {
-            // Keep host-rendered Solarium; compensate luminance in the foreground
-            // so WidgetKit cannot discard it as a removable container background.
-            if variant.lightening > 0 {
-                Color.white.opacity(variant.lightening)
-                    .allowsHitTesting(false)
-            }
-        }
         .containerBackground(for: .widget) {
             switch variant {
             case .system:
@@ -170,6 +144,15 @@ private struct ExactMaterialProvider: AppIntentTimelineProvider {
         Timeline(entries: [LabEntry(date: .now)], policy: .never)
     }
 }
+private func traceURL() -> URL? {
+    let payload = Data(CWLabTraceReport().utf8).base64EncodedString()
+    guard payload.utf8.count <= 5700 else { return nil }
+    var parts = URLComponents()
+    parts.scheme = "cwmateralab"
+    parts.host = "trace"
+    parts.queryItems = [URLQueryItem(name: "data", value: payload)]
+    return parts.url
+}
 private struct ExactGlassLabWidget: Widget {
     let variant: LabVariant
     init() { self.variant = .exact }
@@ -177,9 +160,10 @@ private struct ExactGlassLabWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: variant.rawValue, intent: ExactMaterialIntent.self, provider: ExactMaterialProvider()) { _ in
             LabContent(variant: variant)
+                .widgetURL(traceURL())
         }
         .configurationDisplayName("Lab · " + variant.label)
-        .description("Cristal nativo con compensación de luminosidad opcional.")
+        .description("Cristal nativo sin compensación. Toca para abrir el informe del descriptor.")
         .supportedFamilies([.systemSmall])
         .contentMarginsDisabled()
     }
@@ -189,10 +173,6 @@ struct NativeMaterialLabWidgets: WidgetBundle {
     init() { CWLabInstall() }
     var body: some Widget {
         ExactGlassLabWidget(variant: .exact)
-        ExactGlassLabWidget(variant: .exactLight6)
-        ExactGlassLabWidget(variant: .exactLight12)
-        ExactGlassLabWidget(variant: .exactLight20)
-        ExactGlassLabWidget(variant: .exactLight30)
         SystemLabWidget()
         ClearLabWidget()
         BlurLabWidget()

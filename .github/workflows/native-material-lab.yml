@@ -45,7 +45,7 @@ jobs:
           import plistlib
           for path in ('App/Info.plist','Widget/Info.plist'):
               with open(path,'rb') as f: p=plistlib.load(f)
-              assert p.get('CFBundleShortVersionString')=='0.1.7' and p.get('CFBundleVersion')=='8', (path,p)
+              assert p.get('CFBundleShortVersionString')=='0.1.8' and p.get('CFBundleVersion')=='9', (path,p)
           PY
           xcodebuild -project NativeMaterialLab.xcodeproj -scheme NativeMaterialLab -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
       - name: Verify package
@@ -59,28 +59,36 @@ jobs:
               info=plistlib.loads((pathlib.Path(p)/'Info.plist').read_bytes())
               print(b, info.get('CFBundleShortVersionString'), info.get('CFBundleVersion'))
               assert info['CFBundleIdentifier']==b, (p, info.get('CFBundleIdentifier'))
-              assert info['CFBundleShortVersionString']=='0.1.7' and info['CFBundleVersion']=='8', (p, info.get('CFBundleShortVersionString'), info.get('CFBundleVersion'))
+              assert info['CFBundleShortVersionString']=='0.1.8' and info['CFBundleVersion']=='9', (p, info.get('CFBundleShortVersionString'), info.get('CFBundleVersion'))
           bin=(pathlib.Path(sys.argv[2])/'NativeMaterialLabExtension').read_bytes()
-          for kind in (b'CWLabExactGlass',b'CWLabExactGlassLight6',b'CWLabExactGlassLight12',b'CWLabExactGlassLight20',b'CWLabExactGlassLight30',b'CWLabSystem',b'CWLabClear',b'CWLabBlur',b'CWLabNativeSDKSmall',b'CWLabNativeSDKMedium'): assert kind in bin
+          for kind in (b'CWLabExactGlass',b'CWLabSystem',b'CWLabClear',b'CWLabBlur',b'CWLabNativeSDKSmall',b'CWLabNativeSDKMedium'): assert kind in bin
           assert b'encoding own host-glass descriptor' not in bin, 'obsolete host encoder present'
           assert b'CWExact: original descriptor' in bin, 'exact encoder missing'
+          assert b'CWLabArchiveTrace.v1' in bin and b'CWTraceArchiver' in bin, 'archive tracer missing'
+          assert b'CWLabExactGlassLight6' not in bin, 'obsolete widget registered'
+          host=plistlib.loads((pathlib.Path(sys.argv[1])/'Info.plist').read_bytes())
+          assert any('cwmateralab' in t.get('CFBundleURLSchemes',[]) for t in host.get('CFBundleURLTypes',[])), 'trace URL not registered'
           assert b'preferredBackgroundStyle' in bin, 'native WidgetKit modifier not linked'
           PY
           python3 - <<'PY'
           from pathlib import Path
           s=Path('Widget/LabWidget.swift').read_text()
-          for expected in ('Color.white.opacity(variant.lightening)','case .exactLight6: return 0.06','case .exactLight12: return 0.12','case .exactLight20: return 0.20','case .exactLight30: return 0.30'):
-              assert expected in s, expected
+          for obsolete in ('exactLight', 'variant.lightening'):
+              assert obsolete not in s, obsolete
+          assert '.widgetURL(traceURL())' in s
+          assert 'CWLabTraceReport()' in s
+          m=Path('Widget/NativeDescriptorLab.m').read_text()
+          assert 'CWTraceArchiver' in m and 'CWPublishTrace' in m
           PY
           xcrun nm -u "$ext/NativeMaterialLabExtension" | xcrun swift-demangle > native-imports.txt
           grep -F 'WidgetConfiguration.preferredBackgroundStyle(WidgetKit.WidgetBackgroundStyle)' native-imports.txt
           grep -F 'enum case for WidgetKit.WidgetBackgroundStyle.blur' native-imports.txt
           mkdir Payload
           cp -R "$app" Payload/
-          zip -qry NativeMaterialLab-0.1.7.ipa Payload
-          unzip -t NativeMaterialLab-0.1.7.ipa
+          zip -qry NativeMaterialLab-0.1.8.ipa Payload
+          unzip -t NativeMaterialLab-0.1.8.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: NativeMaterialLab-0.1.7
-          path: Research/NativeMaterialLab/NativeMaterialLab-0.1.7.ipa
+          name: NativeMaterialLab-0.1.8
+          path: Research/NativeMaterialLab/NativeMaterialLab-0.1.8.ipa
           if-no-files-found: error

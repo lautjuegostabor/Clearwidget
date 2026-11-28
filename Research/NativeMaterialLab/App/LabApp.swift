@@ -12,6 +12,7 @@ struct MaterialLabApp: App {
 private struct LabView: View {
     @State private var result = "Sin consultar"
     @State private var inventory = ""
+    @AppStorage("CWLabReceivedTrace.v1") private var archiveTrace = ""
     var body: some View {
         NavigationStack {
             List {
@@ -20,8 +21,6 @@ private struct LabView: View {
                     Text("Sistema: fondo normal.")
                     Text("Clear: descriptor transparente, estilo 1.")
                     Text("Blur: descriptor translúcido, estilo 2.")
-                    Text("Cristal +6%, +12%, +20% y +30%: mismo material nativo del Cristal original, con compensación blanca de luminosidad sobre el material.")
-                    Text("Compará los cinco cristales pequeños sobre el mismo fondo. Los porcentajes son opacidad de la compensación, no medición del brillo del sistema.")
                     Text("Material Apple S/M: referencias previas.")
                 }
                 Section("Estado de WidgetKit") {
@@ -39,7 +38,20 @@ private struct LabView: View {
                     }
                     Text(result).font(.footnote)
                 }
-                Section("Diagnóstico de cristal · 0.1.7") {
+                Section("Archivo real · 0.1.8") {
+                    Text("Añade Cristal original. Si no aparece el informe, pulsa Actualizar y toca el widget en inicio.")
+                    Button("Actualizar informe del widget") {
+                        WidgetCenter.shared.reloadTimelines(ofKind: "CWLabExactGlass")
+                    }
+                    if !archiveTrace.isEmpty {
+                        Text(archiveTrace).font(.caption2.monospaced()).textSelection(.enabled)
+                        Button("Copiar informe del archivo") { UIPasteboard.general.string = archiveTrace }
+                    }
+                    Button("Copiar diagnóstico completo") {
+                        UIPasteboard.general.string = archiveTrace + "\n\n" + CWLabRuntimeInventory()
+                    }.disabled(archiveTrace.isEmpty)
+                }
+                Section("Diagnóstico de cristal · 0.1.8") {
                     Button("Inspeccionar ChronoServices") { inventory = CWLabRuntimeInventory() }
                     Text("Consulta firmas y objetos temporales de color. No cambia la apariencia ni envía parámetros a SpringBoard.").font(.caption)
                     if !inventory.isEmpty {
@@ -52,6 +64,13 @@ private struct LabView: View {
                     Text("La presencia de un widget no demuestra que SpringBoard acepte su descriptor.")
                 }
             }.navigationTitle("Laboratorio de material")
+        }
+        .onOpenURL { url in
+            guard url.scheme == "cwmateralab", url.host == "trace",
+                  let encoded = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "data" })?.value,
+                  encoded.utf8.count <= 5700, let bytes = Data(base64Encoded: encoded), bytes.count <= 4200,
+                  let report = String(data: bytes, encoding: .utf8) else { return }
+            archiveTrace = report
         }
     }
 }
