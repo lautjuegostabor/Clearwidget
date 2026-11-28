@@ -5,332 +5,144 @@
 #import <dispatch/dispatch.h>
 #import <string.h>
 #import <stdlib.h>
+#import <unistd.h>
 
-// Scope: only named Clear/Blur variants in this lab extension.
-// No IPC, no changes to other widgets, no access to the renderer process.
-NSInteger CWLabStyleForKind(NSString *kind) {
-    if ([kind isEqualToString:@"CWLabClear"] ||
-        [kind isEqualToString:@"CWLabClearTint08"] ||
-        [kind isEqualToString:@"CWLabClearTint16"] ||
-        [kind isEqualToString:@"CWLabLightBlur50"] ||
-        [kind isEqualToString:@"CWLabLightBlur85"]) return 1;
-    if ([kind isEqualToString:@"CWLabBlur"]) return 2;
-    return 0;
-}
-NSUInteger CWLabOpticalCandidateForKind(NSString *kind) {
-    if ([kind isEqualToString:@"CWLabExactVibrant"]) return 1;
-    if ([kind isEqualToString:@"CWLabExactAccented"]) return 2;
-    if ([kind isEqualToString:@"CWLabExactBoth"]) return 3;
-    if ([kind isEqualToString:@"CWLabExactFixedBackground"]) return 4;
-    return 0;
-}
+// Observation inside this extension only. No locally fabricated optical objects,
+// no XPC request, no host mutation. Retain the previously tested exact encoder.
 BOOL CWLabUsesExactStyleForKind(NSString *kind) {
-    return [kind isEqualToString:@"CWLabExactGlass"] ||
-        [kind isEqualToString:@"CWLabExactLightScheme"] ||
-        [kind isEqualToString:@"CWLabExactDarkScheme"] ||
-        CWLabOpticalCandidateForKind(kind)!=0;
+    return [kind isEqualToString:@"CWLabExactGlass"];
 }
 static BOOL CWMethod(Method method, char result, unsigned n) {
     if (!method || method_getNumberOfArguments(method) != n) return NO;
-    char *type = method_copyReturnType(method);
-    BOOL matches = type && type[0] == result;
-    free(type);
-    return matches;
+    char *type=method_copyReturnType(method);
+    BOOL ok=type && type[0]==result;
+    free(type); return ok;
 }
-static char CWArg(id object, SEL sel) {
-    Method method=class_getInstanceMethod(object_getClass(object),sel);
-    if (!CWMethod(method,'v',3)) return 0;
-    char *type=method_copyArgumentType(method,2);
-    char c=type && type[0] && !type[1] ? type[0] : 0;
-    free(type);
-    return c;
+static NSString *const CWLogKey=@"CWLabPassiveDecode.v2";
+static NSString *const CWCountKey=@"CWLabPassiveCounts.v2";
+static NSArray<NSString *> *CWNames(void) {
+    return @[@"Tint/BSXPC",@"Glass/BSXPC",@"Render/NS",@"Render/BSXPC",
+             @"Configured/NS",@"Configured/BSXPC",@"Baseline",@"Render snapshot"];
 }
-static BOOL CWSetBool(id obj, SEL sel, BOOL value) {
-    switch(CWArg(obj,sel)) {
-        case 'B': ((void(*)(id,SEL,_Bool))objc_msgSend)(obj,sel,value != 0); return YES;
-        case 'c': ((void(*)(id,SEL,signed char))objc_msgSend)(obj,sel,value != 0); return YES;
-        default: return NO;
-    }
+static NSString *CWSession(void) {
+    static NSString *session;
+    static dispatch_once_t once;
+    dispatch_once(&once,^{session=[NSString stringWithFormat:@"%@ pid=%d start=%@",NSProcessInfo.processInfo.processName,getpid(),NSDate.date];});
+    return session;
 }
-static BOOL CWSetStyle(id obj, NSInteger value) {
-    SEL s=NSSelectorFromString(@"setPreferredBackgroundStyle:");
-    switch(CWArg(obj,s)) {
-        case 'q': ((void(*)(id,SEL,long long))objc_msgSend)(obj,s,value); return YES;
-        case 'Q': ((void(*)(id,SEL,unsigned long long))objc_msgSend)(obj,s,value); return YES;
-        case 'i': ((void(*)(id,SEL,int))objc_msgSend)(obj,s,(int)value); return YES;
-        case 'I': ((void(*)(id,SEL,unsigned int))objc_msgSend)(obj,s,(unsigned int)value); return YES;
-        default: return NO;
-    }
+static void CWRecord(NSUInteger slot, NSString *detail) {
+    @try {
+        @synchronized(NSUserDefaults.class) {
+            NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
+            NSMutableArray *events=[[d arrayForKey:CWLogKey] mutableCopy]?:[NSMutableArray array];
+            NSMutableDictionary *counts=[[d dictionaryForKey:CWCountKey] mutableCopy]?:[NSMutableDictionary dictionary];
+            NSString *name=CWNames()[slot];
+            NSUInteger n=[counts[name] unsignedIntegerValue]+1;
+            counts[name]=@(n);
+            NSString *line=[NSString stringWithFormat:@"%@ pid=%d %@ #%lu %@",NSDate.date,getpid(),name,(unsigned long)n,detail];
+            if(line.length>420) line=[[line substringToIndex:420] stringByAppendingString:@"…"];
+            [events addObject:line];
+            while(events.count>7) [events removeObjectAtIndex:0];
+            [d setObject:events forKey:CWLogKey];
+            [d setObject:counts forKey:CWCountKey];
+            os_log_info(OS_LOG_DEFAULT,"CWLab passive %{public}@",line);
+        }
+    } @catch(NSException *e) { os_log_error(OS_LOG_DEFAULT,"CWLab observation save %{public}@",e.name); }
 }
-static NSInteger CWStyle(id descriptor) {
-    Class desc=NSClassFromString(@"CHSWidgetDescriptor");
-    Class control=NSClassFromString(@"CHSControlDescriptor");
-    if (!desc || ![descriptor isKindOfClass:desc] || (control && [descriptor isKindOfClass:control])) return 0;
-    SEL kind=NSSelectorFromString(@"kind");
-    if (!CWMethod(class_getInstanceMethod(object_getClass(descriptor),kind),'@',2)) return 0;
-    id name=((id(*)(id,SEL))objc_msgSend)(descriptor,kind);
-    return [name isKindOfClass:NSString.class] ? CWLabStyleForKind(name) : 0;
-}
-static id CWStyledDescriptor(id descriptor, NSInteger style) {
-    if (![descriptor respondsToSelector:@selector(mutableCopyWithZone:)]) return nil;
-    id copy=[descriptor mutableCopy];
-    if (!copy || copy == descriptor || ![copy isKindOfClass:NSClassFromString(@"CHSWidgetDescriptor")]) return nil;
-    if (!CWSetBool(copy,NSSelectorFromString(@"setBackgroundRemovable:"),YES) ||
-        !CWSetBool(copy,NSSelectorFromString(@"setTransparent:"),YES)) return nil;
-    if (style==2 && !CWSetBool(copy,NSSelectorFromString(@"setSupportsVibrantContent:"),YES)) return nil;
-    if (!CWSetStyle(copy,style)) return nil;
-    NSNumber *value=[copy valueForKey:@"preferredBackgroundStyle"];
-    if (![value isKindOfClass:NSNumber.class] || value.integerValue!=style) return nil;
-    // Let the secure coder serialize the mutable descriptor, rather than
-    // assuming that copy will preserve the new private attributes.
-    return copy;
-}
-
-// These are real descriptor fields on 27.2.1, not host glass/tint setters.
-static NSUInteger CWCandidate(id descriptor) {
-    Class cls=NSClassFromString(@"CHSWidgetDescriptor");
-    SEL sel=NSSelectorFromString(@"kind");
-    if(!cls || ![descriptor isKindOfClass:cls] ||
-       !CWMethod(class_getInstanceMethod(object_getClass(descriptor),sel),'@',2)) return 0;
-    id kind=((id(*)(id,SEL))objc_msgSend)(descriptor,sel);
-    return [kind isKindOfClass:NSString.class]?CWLabOpticalCandidateForKind(kind):0;
-}
-static BOOL CWReadBool(id obj,NSString *key,BOOL *value) {
+static NSString *CWScalar(id obj,NSString *key) {
+    if(!obj) return @"nil";
     SEL sel=NSSelectorFromString(key);
     Method m=class_getInstanceMethod(object_getClass(obj),sel);
-    if(CWMethod(m,'B',2)){*value=((_Bool(*)(id,SEL))objc_msgSend)(obj,sel);return YES;}
-    if(CWMethod(m,'c',2)){*value=((signed char(*)(id,SEL))objc_msgSend)(obj,sel)!=0;return YES;}
-    return NO;
-}
-static BOOL CWReadOptics(id obj,BOOL *v,BOOL *a,BOOL *r) {
-    return CWReadBool(obj,@"supportsVibrantContent",v) &&
-        CWReadBool(obj,@"supportsAccentedContent",a) &&
-        CWReadBool(obj,@"isBackgroundRemovable",r);
-}
-static BOOL CWCheckOptics(id obj,BOOL v,BOOL a,BOOL r) {
-    BOOL vv=NO,aa=NO,rr=NO;
-    return obj && CWReadOptics(obj,&vv,&aa,&rr) && vv==v && aa==a && rr==r &&
-        [[obj valueForKey:@"preferredBackgroundStyle"] integerValue]==2;
-}
-static id CWOpticalCopy(id descriptor,NSUInteger candidate,NSString **status) {
-    @try {
-        BOOL v=NO,a=NO,r=NO;
-        if(!CWReadOptics(descriptor,&v,&a,&r)){*status=@"original getters missing";return nil;}
-        BOOL originalV=v,originalA=a,originalR=r;
-        if(candidate&1)v=!v;
-        if(candidate&2)a=!a;
-        if(candidate==4)r=!r;
-        id m=[descriptor mutableCopy];
-        if(!m || m==descriptor || !CWSetStyle(m,2) ||
-           !CWSetBool(m,NSSelectorFromString(@"setSupportsVibrantContent:"),v) ||
-           !CWSetBool(m,NSSelectorFromString(@"setSupportsAccentedContent:"),a) ||
-           !CWSetBool(m,NSSelectorFromString(@"setBackgroundRemovable:"),r) ||
-           !CWCheckOptics(m,v,a,r)){*status=@"mutable readback failed";return nil;}
-        id frozen=[m copy];
-        Class cls=NSClassFromString(@"CHSWidgetDescriptor");
-        if(!cls || object_getClass(frozen)!=cls || !CWCheckOptics(frozen,v,a,r)){
-            *status=@"immutable readback failed";return nil;
-        }
-        NSError *error=nil;
-        NSData *bytes=[NSKeyedArchiver archivedDataWithRootObject:frozen requiringSecureCoding:YES error:&error];
-        if(!bytes || error){*status=@"secure encode failed";return nil;}
-        id decoded=[NSKeyedUnarchiver unarchivedObjectOfClass:cls fromData:bytes error:&error];
-        if(error || object_getClass(decoded)!=cls || CWCandidate(decoded)!=candidate || !CWCheckOptics(decoded,v,a,r)){
-            *status=@"secure round-trip rejected";return nil;
-        }
-        *status=[NSString stringWithFormat:@"OK style=2 vibrant %d->%d accented %d->%d removable %d->%d",originalV,v,originalA,a,originalR,r];
-        return decoded;
-    } @catch(NSException *e){*status=[@"exception: " stringByAppendingString:e.name];return nil;}
-}
-// Local metadata-only trace of the actual descriptor result. No host mutation.
-static NSString * const CWTraceKey=@"CWLabArchiveTrace.v1";
-static BOOL CWOpticalKey(NSString *key) {
-    NSString *s=key.lowercaseString;
-    for (NSString *t in @[@"glass",@"tint",@"render",@"display",@"scheme",@"appearance",@"accent",@"spatial",
-        @"background",@"subdued",@"whitepoint",@"white_point",@"contrast",@"vibran",
-        @"transparent",@"filterstyle",@"material",@"specular",@"shadow"]) {
-        if ([s containsString:t]) return YES;
-    }
-    return NO;
-}
-@interface CWTraceArchiver : NSKeyedArchiver
-@property(nonatomic,strong) NSMutableOrderedSet<NSString *> *optical;
-@property(nonatomic,strong) NSMutableOrderedSet<NSString *> *other;
-@property(nonatomic) BOOL sawExact;
-- (void)record:(NSString *)line priority:(BOOL)priority;
-- (void)noteExact:(id)object;
-- (NSString *)reportWithStatus:(NSString *)status;
-@end
-@implementation CWTraceArchiver
-- (void)record:(NSString *)line priority:(BOOL)priority {
-    if (!self.optical) self.optical=[NSMutableOrderedSet orderedSet];
-    if (!self.other) self.other=[NSMutableOrderedSet orderedSet];
-    NSMutableOrderedSet *target=priority?self.optical:self.other;
-    if(target.count<256 && line.length<=500) [target addObject:line];
-}
-- (void)noteExact:(id)object {
-    self.sawExact=YES;
-    [self record:[@"Exact descriptor class: " stringByAppendingString:NSStringFromClass(object_getClass(object))] priority:YES];
-    for(Class c=object_getClass(object);c && c!=NSObject.class;c=class_getSuperclass(c)){
-        unsigned n=0; Ivar *ivars=class_copyIvarList(c,&n);
-        for(unsigned i=0;i<n;i++){
-            const char *name=ivar_getName(ivars[i]),*type=ivar_getTypeEncoding(ivars[i]);
-            NSString *key=name ? @(name) : @"?";
-            [self record:[NSString stringWithFormat:@"ivar %@.%@ : %s",NSStringFromClass(c),key,type?:"?"] priority:CWOpticalKey(key)];
-        }
-        free(ivars);
+    if(!m || method_getNumberOfArguments(m)!=2) return @"NA";
+    char *type=method_copyReturnType(m);
+    char c=type?type[0]:0; free(type);
+    switch(c) {
+        case 'B': return ((_Bool(*)(id,SEL))objc_msgSend)(obj,sel)?@"1":@"0";
+        case 'c': return [NSString stringWithFormat:@"%d",((signed char(*)(id,SEL))objc_msgSend)(obj,sel)];
+        case 'q': return [NSString stringWithFormat:@"%lld",((long long(*)(id,SEL))objc_msgSend)(obj,sel)];
+        case 'Q': return [NSString stringWithFormat:@"%llu",((unsigned long long(*)(id,SEL))objc_msgSend)(obj,sel)];
+        case 'i': return [NSString stringWithFormat:@"%d",((int(*)(id,SEL))objc_msgSend)(obj,sel)];
+        case 'I': return [NSString stringWithFormat:@"%u",((unsigned int(*)(id,SEL))objc_msgSend)(obj,sel)];
+        case 'd': return [NSString stringWithFormat:@"%.4f",((double(*)(id,SEL))objc_msgSend)(obj,sel)];
+        case 'f': return [NSString stringWithFormat:@"%.4f",((float(*)(id,SEL))objc_msgSend)(obj,sel)];
+        default: return @"NA";
     }
 }
-- (void)encodeObject:(id)object forKey:(NSString *)key {
-    NSString *cls=object?NSStringFromClass(object_getClass(object)):@"nil";
-    [self record:[NSString stringWithFormat:@"object %@ : %@",key,cls] priority:CWOpticalKey(key)||CWOpticalKey(cls)];
-    [super encodeObject:object forKey:key];
+static id CWObject(id obj,NSString *key) {
+    if(!obj) return nil;
+    SEL sel=NSSelectorFromString(key);
+    if(!CWMethod(class_getInstanceMethod(object_getClass(obj),sel),'@',2)) return nil;
+    return ((id(*)(id,SEL))objc_msgSend)(obj,sel);
 }
-- (void)encodeConditionalObject:(id)object forKey:(NSString *)key {
-    NSString *cls=object?NSStringFromClass(object_getClass(object)):@"nil";
-    [self record:[NSString stringWithFormat:@"conditional %@ : %@",key,cls] priority:CWOpticalKey(key)||CWOpticalKey(cls)];
-    [super encodeConditionalObject:object forKey:key];
+static NSString *CWFields(id obj,NSArray<NSString *> *keys) {
+    NSMutableArray *fields=[NSMutableArray array];
+    for(NSString *k in keys) [fields addObject:[NSString stringWithFormat:@"%@=%@",k,CWScalar(obj,k)]];
+    return [fields componentsJoinedByString:@" "];
 }
-- (void)scalar:(NSString *)key type:(NSString *)type value:(NSString *)value {
-    BOOL optical=CWOpticalKey(key);
-    [self record:optical?[NSString stringWithFormat:@"%@ %@ = %@",type,key,value]:[NSString stringWithFormat:@"%@ %@",type,key] priority:optical];
+static NSString *CWGlass(id obj) {
+    return obj?CWFields(obj,@[@"wantsSubduedGlass",@"wantsWhitePointBoost",@"wantsHighlightsDisplayAngle"]):@"nil/unavailable";
 }
-- (void)encodeBool:(BOOL)v forKey:(NSString *)k {[self scalar:k type:@"bool" value:v?@"1":@"0"];[super encodeBool:v forKey:k];}
-- (void)encodeInteger:(NSInteger)v forKey:(NSString *)k {[self scalar:k type:@"integer" value:@(v).stringValue];[super encodeInteger:v forKey:k];}
-- (void)encodeInt:(int)v forKey:(NSString *)k {[self scalar:k type:@"int" value:@(v).stringValue];[super encodeInt:v forKey:k];}
-- (void)encodeInt32:(int32_t)v forKey:(NSString *)k {[self scalar:k type:@"int32" value:@(v).stringValue];[super encodeInt32:v forKey:k];}
-- (void)encodeInt64:(int64_t)v forKey:(NSString *)k {[self scalar:k type:@"int64" value:@(v).stringValue];[super encodeInt64:v forKey:k];}
-- (void)encodeFloat:(float)v forKey:(NSString *)k {[self scalar:k type:@"float" value:@(v).stringValue];[super encodeFloat:v forKey:k];}
-- (void)encodeDouble:(double)v forKey:(NSString *)k {[self scalar:k type:@"double" value:@(v).stringValue];[super encodeDouble:v forKey:k];}
-- (NSString *)reportWithStatus:(NSString *)status {
-    NSMutableString *out=[NSMutableString stringWithFormat:@"NativeMaterialLab 0.1.10\nLocal archive of real DescriptorFetchResult; not proof of host acceptance.\nOS: %@\nStatus: %@\nExact encoder observed: %@\n",NSProcessInfo.processInfo.operatingSystemVersionString,status,self.sawExact?@"YES":@"NO"];
-    [out appendFormat:@"Captured: %@\n",NSDate.date];
-    BOOL truncated=NO;
-    for(NSArray<NSString *> *group in @[self.optical.array?:@[],self.other.array?:@[]]){
-        for(NSString *line in group){
-            if([out lengthOfBytesUsingEncoding:NSUTF8StringEncoding]+[line lengthOfBytesUsingEncoding:NSUTF8StringEncoding]+24>4100){truncated=YES;continue;}
-            [out appendFormat:@"%@\n",line];
+static NSString *CWDescribe(id obj,NSUInteger slot) {
+    if(!obj) return @"decoder returned nil";
+    NSString *name=NSStringFromClass(object_getClass(obj));
+    if(slot==0) return [NSString stringWithFormat:@"%@ %@ options={%@}",name,
+        CWFields(obj,@[@"filterStyle",@"fraction",@"isClearGlass",@"isAccentedGlass",@"wantsGlassMaterial",@"wantsSubduedGlass",@"effectiveRenderingMode"]),
+        CWGlass(CWObject(obj,@"glassOptions"))];
+    if(slot==1) return [NSString stringWithFormat:@"%@ %@",name,CWGlass(obj)];
+    if(slot==2||slot==3) return [NSString stringWithFormat:@"%@ %@",name,CWFields(obj,@[@"renderingMode",@"backgroundViewPolicy"])];
+    id schemes=CWObject(obj,@"supportedRenderSchemes");
+    NSMutableArray *summaries=[NSMutableArray array];
+    if([schemes isKindOfClass:NSArray.class]||[schemes isKindOfClass:NSSet.class]){
+        for(id scheme in schemes){
+            if(summaries.count>=3) break;
+            [summaries addObject:CWFields(scheme,@[@"renderingMode",@"backgroundViewPolicy"])];
         }
     }
-    if(truncated)[out appendString:@"[trace truncated]\n"];
-    return out;
+    return [NSString stringWithFormat:@"%@ %@ renderSchemes=%@ {%@}",name,CWFields(obj,@[@"allowsContentPreferredColorSchemes"]),
+        schemes?NSStringFromClass(object_getClass(schemes)):@"nil/unavailable",[summaries componentsJoinedByString:@";"]];
 }
-@end
-static void CWPublishTrace(CWTraceArchiver *coder,NSString *status){
-    @try {
-        NSString *report=[coder reportWithStatus:status];
-        NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
-        // Prefer a trace of the exact descriptor over later unrelated requests.
-        NSString *old=[d stringForKey:CWTraceKey];
-        if(!coder.sawExact && [old containsString:@"Exact encoder observed: YES"]) return;
-        if(![old isEqualToString:report]) [d setObject:report forKey:CWTraceKey];
-        os_log_info(OS_LOG_DEFAULT,"CWLab archive trace: %{public}@",report);
-    } @catch(NSException *e){os_log_error(OS_LOG_DEFAULT,"CWLab trace save failed: %{public}@",e.name);}
+// ARC ownership explicitly matches Objective-C init-family (+1 result, consumed self).
+typedef id (*CWDecoder)(id __attribute__((ns_consumed)),SEL,id) __attribute__((ns_returns_retained));
+static CWDecoder originals[6]={NULL};
+static void CWObserve(id result,NSUInteger slot) {
+    @try { CWRecord(slot,CWDescribe(result,slot)); }
+    @catch(NSException *e){CWRecord(slot,[@"read exception " stringByAppendingString:e.name]);}
 }
-NSString *CWLabTraceReport(void){
-    return [NSUserDefaults.standardUserDefaults stringForKey:CWTraceKey]?:@"No descriptor trace received yet.";
+#define CW_DECODE(N) \
+static id __attribute__((ns_returns_retained)) CWDecode##N(id __attribute__((ns_consumed)) object,SEL sel,id coder) { \
+    id result=originals[N](object,sel,coder); \
+    CWObserve(result,N); \
+    return result; \
 }
-#if defined(CW_LAB_TEST)
-NSString *CWLabTestTrace(void){
-    CWTraceArchiver *a=[[CWTraceArchiver alloc] initRequiringSecureCoding:YES];
-    [a encodeObject:@[@"private-test-value"] forKey:@"glassOptions"];
-    [a encodeInteger:3 forKey:@"filterStyle"];
-    [a encodeBool:YES forKey:@"wantsSubduedGlass"];
-    [a encodeObject:@"private-test-value" forKey:@"unrelated"];
-    [a finishEncoding];
-    return [a reportWithStatus:@"mock only"];
-}
-#endif
-@interface CWLabCoder : CWTraceArchiver
-@property(nonatomic) BOOL encountered;
-@property(nonatomic) BOOL failed;
-@property(nonatomic) NSUInteger replacements;
-@end
-@implementation CWLabCoder
-- (void)encodeObject:(id)object forKey:(NSString *)key {
-    if (!self.encountered && [key isEqualToString:@"widgetDescriptors"] && [object isKindOfClass:NSArray.class]) {
-        self.encountered=YES;
-        NSMutableArray *descriptors=[NSMutableArray array];
-        for (id descriptor in (NSArray *)object) {
-            NSInteger style=CWStyle(descriptor);
-            NSUInteger candidate=CWCandidate(descriptor);
-            id next=descriptor;
-            if(candidate){
-                NSString *status=nil;
-                id changed=CWOpticalCopy(descriptor,candidate,&status);
-                [self record:[NSString stringWithFormat:@"candidate %lu: %@",(unsigned long)candidate,status?:@"unknown"] priority:YES];
-                if(changed){next=changed;self.replacements++;}
-                // A rejected candidate stays an unmodified exact-glass control.
-            } else if(style) {
-                next=CWStyledDescriptor(descriptor,style);
-                if(!next){self.failed=YES;break;}
-                self.replacements++;
-            }
-            [descriptors addObject:next];
-        }
-        [super encodeObject:self.failed ? object : [descriptors copy] forKey:key];
-        return;
+CW_DECODE(0) CW_DECODE(1) CW_DECODE(2) CW_DECODE(3) CW_DECODE(4) CW_DECODE(5)
+static IMP const CWReplacements[]={ (IMP)CWDecode0,(IMP)CWDecode1,(IMP)CWDecode2,(IMP)CWDecode3,(IMP)CWDecode4,(IMP)CWDecode5 };
+static BOOL CWInstallDecoder(Class cls,SEL sel,NSUInteger slot) {
+    if(originals[slot]) return YES;
+    if(!cls) return NO;
+    Method m=class_getInstanceMethod(cls,sel);
+    if(!CWMethod(m,'@',3)) return NO;
+    char *arg=method_copyArgumentType(m,2);
+    BOOL valid=arg && arg[0]=='@'; free(arg);
+    if(!valid) return NO;
+    IMP imp=method_getImplementation(m);
+    if(!imp||imp==CWReplacements[slot]) return NO;
+    originals[slot]=(CWDecoder)imp;
+    // Install only on the named class, never an inherited implementation on a general ancestor.
+    if(!class_addMethod(cls,sel,CWReplacements[slot],method_getTypeEncoding(m))){
+        unsigned n=0; Method *list=class_copyMethodList(cls,&n); Method own=NULL;
+        for(unsigned i=0;i<n;i++) if(method_getName(list[i])==sel){own=list[i];break;}
+        free(list);
+        if(!own){originals[slot]=NULL;return NO;}
+        method_setImplementation(own,CWReplacements[slot]);
     }
-    [super encodeObject:object forKey:key];
+    return YES;
 }
-@end
-
-static id CWLabPatch(id result) {
-    if (!result) return result;
-    Class resultClass=object_getClass(result);
-    if (![NSStringFromClass(resultClass) hasSuffix:@"DescriptorFetchResult"]) return result;
-    CWLabCoder *coder=nil;
-    @try {
-        if (!CWMethod(class_getInstanceMethod(resultClass,@selector(encodeWithCoder:)),'v',3) ||
-            !CWMethod(class_getInstanceMethod(resultClass,@selector(initWithCoder:)),'@',3)) return result;
-        coder=[[CWLabCoder alloc] initRequiringSecureCoding:YES];
-        [(id<NSCoding>)result encodeWithCoder:coder];
-        [coder finishEncoding];
-        if (!coder.encountered || coder.failed || !coder.replacements) {
-            CWPublishTrace(coder,[NSString stringWithFormat:@"original forwarded; collection=%d failed=%d replacements=%lu",coder.encountered,coder.failed,(unsigned long)coder.replacements]);
-            os_log_error(OS_LOG_DEFAULT,"CWLab: descriptor collection not patched (%{public}d/%{public}d)",coder.encountered,coder.failed);
-            return result;
-        }
-        NSError *error=nil;
-        NSKeyedUnarchiver *decoder=[[NSKeyedUnarchiver alloc] initForReadingFromData:coder.encodedData error:&error];
-        if (!decoder || error) { CWPublishTrace(coder,@"local decoder creation failed; original forwarded"); return result; }
-        decoder.requiresSecureCoding=YES;
-        id updated=[(id<NSCoding>)[resultClass alloc] initWithCoder:decoder];
-        [decoder finishDecoding];
-        if (!updated || decoder.error || object_getClass(updated)!=resultClass) {CWPublishTrace(coder,@"local round-trip rejected; original forwarded"); return result;}
-        CWPublishTrace(coder,[NSString stringWithFormat:@"local round-trip OK; forwarding candidate result; replacements=%lu",(unsigned long)coder.replacements]);
-        os_log_info(OS_LOG_DEFAULT,"CWLab: returning %lu candidate descriptors; host acceptance unknown",(unsigned long)coder.replacements);
-        return updated;
-    } @catch (NSException *error) {
-        if(coder) CWPublishTrace(coder,[@"exception; original forwarded: " stringByAppendingString:error.name]);
-        os_log_error(OS_LOG_DEFAULT,"CWLab: archive rejected: %{public}@",error.name);
-        return result;
+static void CWInstallObservers(void) {
+    @synchronized(NSObject.class) {
+        NSArray *classes=@[@"CHSWidgetTintParameters",@"CHSGlassOptions",@"CHSWidgetRenderScheme",@"CHSWidgetRenderScheme",@"CHSConfiguredWidgetDescriptor",@"CHSConfiguredWidgetDescriptor"];
+        NSArray *selectors=@[@"initWithBSXPCCoder:",@"initWithBSXPCCoder:",@"initWithCoder:",@"initWithBSXPCCoder:",@"initWithCoder:",@"initWithBSXPCCoder:"];
+        for(NSUInteger i=0;i<6;i++) CWInstallDecoder(NSClassFromString(classes[i]),NSSelectorFromString(selectors[i]),i);
     }
-}
-typedef void (^CWCompletion)(id);
-typedef void (*CWFetch)(id,SEL,CWCompletion);
-static CWFetch allOriginal=NULL, currentOriginal=NULL;
-static void CWForward(CWFetch original,id self,SEL sel,CWCompletion completion) {
-    if (!original) return;
-    if (!completion) { original(self,sel,completion); return; }
-    original(self,sel,^(id result){ completion(CWLabPatch(result)); });
-}
-static void CWAll(id self,SEL sel,CWCompletion cb){ CWForward(allOriginal,self,sel,cb); }
-static void CWCurrent(id self,SEL sel,CWCompletion cb){ CWForward(currentOriginal,self,sel,cb); }
-static void CWInstall(Class cls,SEL sel,IMP impl,CWFetch *original) {
-    if (!cls || *original) return;
-    unsigned n=0; Method *methods=class_copyMethodList(cls,&n); Method method=NULL;
-    for(unsigned i=0;i<n;i++) if(method_getName(methods[i])==sel){method=methods[i];break;}
-    free(methods);
-    if (!CWMethod(method,'v',3)) return;
-    char *arg=method_copyArgumentType(method,2);
-    BOOL block=arg && !strcmp(arg,"@?");
-    free(arg);
-    if(!block) return;
-    IMP previous=method_getImplementation(method);
-    if(!previous || previous==impl) return;
-    *original=(CWFetch)previous;
-    method_setImplementation(method,impl);
 }
 // FlekDeck's original-descriptor encoding mechanism, scoped to a single
 // widget kind in this extension. No descriptor copies or other flag changes.
@@ -346,7 +158,7 @@ static void CWExactEncode(id object, SEL sel, NSCoder *coder) {
             char *storage=(char *)(__bridge void *)object+exactOffset;
             memcpy(&oldStyle,storage,sizeof(oldStyle));
             memcpy(storage,&newStyle,sizeof(newStyle));
-            if([coder isKindOfClass:CWTraceArchiver.class]) [(CWTraceArchiver *)coder noteExact:object];
+            CWRecord(6,[NSString stringWithFormat:@"baseline encoder %ld -> 2",(long)oldStyle]);
             os_log_info(OS_LOG_DEFAULT,"CWExact: original descriptor %{public}ld -> 2",(long)oldStyle);
         }
     }
@@ -376,21 +188,55 @@ static void CWInstallExact(void) {
     method_setImplementation(method,(IMP)CWExactEncode);
     os_log_info(OS_LOG_DEFAULT,"CWExact: installed original descriptor encoder");
 }
+
 static void CWAttempt(void) {
-    @synchronized(NSObject.class) {
-        CWInstallExact();
-        Class cls=NSClassFromString(@"_TtCC9WidgetKit24WidgetExtensionXPCServer14ExportedObject");
-        CWInstall(cls,NSSelectorFromString(@"getAllCurrentDescriptorsWithCompletion:"),(IMP)CWAll,&allOriginal);
-        CWInstall(cls,NSSelectorFromString(@"getCurrentDescriptorsWithCompletion:"),(IMP)CWCurrent,&currentOriginal);
-    }
+    @synchronized(NSObject.class) { CWInstallExact(); }
+    CWInstallObservers();
 }
 void CWLabInstall(void) {
     CWAttempt();
     static dispatch_once_t once;
-    dispatch_once(&once,^{ dispatch_async(dispatch_get_main_queue(),^{ CWAttempt(); }); });
+    dispatch_once(&once,^{dispatch_async(dispatch_get_main_queue(),^{CWAttempt();});});
 }
-#if !defined(CW_LAB_TEST)
-__attribute__((constructor)) static void CWLabEarly(void) {
-    @autoreleasepool { CWAttempt(); }
+NSString *CWLabRenderReport(NSString *context) {
+    CWAttempt();
+    CWRecord(7,context);
+    BOOL installed[6]; BOOL baseline;
+    @synchronized(NSObject.class) { for(NSUInteger i=0;i<6;i++) installed[i]=originals[i]!=NULL; baseline=exactOriginal!=NULL; }
+    @synchronized(NSUserDefaults.class) {
+        NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
+        NSDictionary *counts=[d dictionaryForKey:CWCountKey]?:@{};
+        NSMutableString *report=[NSMutableString stringWithFormat:@"NativeMaterialLab 0.1.11\n%@\nOS: %@\nCapture: %@\nContext: %@\nOwn-process decode calls; origin not proven.\n",CWSession(),NSProcessInfo.processInfo.operatingSystemVersionString,NSDate.date,context];
+        for(NSUInteger i=0;i<6;i++) [report appendFormat:@"%@ hook=%@ calls=%@\n",CWNames()[i],installed[i]?@"YES":@"NO",counts[CWNames()[i]]?:@0];
+        [report appendFormat:@"Baseline hook=%@ calls=%@\n",baseline?@"YES":@"NO",counts[CWNames()[6]]?:@0];
+        for(NSString *line in [d arrayForKey:CWLogKey]?:@[]) [report appendFormat:@"%@\n",line];
+        return report;
+    }
 }
+#if defined(CW_LAB_TEST)
+@interface CWMockTint:NSObject
+- (instancetype)initWithBSXPCCoder:(id)coder;
+- (NSInteger)filterStyle;
+- (double)fraction;
+- (BOOL)isClearGlass;
+@end
+static NSUInteger mockCalls=0;
+@implementation CWMockTint
+- (instancetype)initWithBSXPCCoder:(id)coder { if((self=[super init])) mockCalls++;return self; }
+- (NSInteger)filterStyle {return 4;}
+- (double)fraction {return 0.5;}
+- (BOOL)isClearGlass {return YES;}
+@end
+BOOL CWLabTestObserver(void) {
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:CWLogKey];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:CWCountKey];
+    if(!CWInstallDecoder(CWMockTint.class,@selector(initWithBSXPCCoder:),0)) return NO;
+    CWMockTint *obj=[[CWMockTint alloc] initWithBSXPCCoder:nil];
+    NSString *report=CWLabRenderReport(@"mock test only");
+    return obj && mockCalls==1 && [report containsString:@"Tint/BSXPC hook=YES calls=1"] &&
+        [report containsString:@"filterStyle=4"] && [report containsString:@"fraction=0.5000"] &&
+        [report containsString:@"isClearGlass=1"] && [report containsString:@"mock test only"];
+}
+#else
+__attribute__((constructor)) static void CWLabEarly(void) { @autoreleasepool {CWAttempt();} }
 #endif

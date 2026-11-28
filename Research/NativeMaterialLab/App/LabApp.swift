@@ -4,74 +4,44 @@ import UIKit
 
 @main
 struct MaterialLabApp: App {
-    var body: some Scene {
-        WindowGroup { LabView() }
-    }
+    var body: some Scene { WindowGroup { LabView() } }
 }
-
 private struct LabView: View {
-    @State private var result = "Sin consultar"
-    @State private var inventory = ""
-    @AppStorage("CWLabReceivedTrace.v1") private var archiveTrace = ""
+    @AppStorage("CWLabPassiveReceived.v2") private var report = ""
+    @AppStorage("CWLabPassiveOriginal.v2") private var original = ""
+    @AppStorage("CWLabPassiveTransparent.v2") private var transparent = ""
     var body: some View {
         NavigationStack {
             List {
-                Section("Comparación aislada") {
-                    Text("Cristal original: agrega Lab · Cristal original (tamaño pequeño) con apariencia global normal. El sistema recibe el descriptor original sin capas de color.")
-                    Text("Con los iconos en Original, compara Cristal original, Cristal claro y Cristal oscuro. Se conserva el descriptor de estilo 2. Las variantes sólo solicitan al sistema una preferencia cromática de contenido; iOS puede ignorarla para el fondo.")
-                    Text("Clear: descriptor transparente, estilo 1.")
-                    Text("Blur: descriptor translúcido, estilo 2.")
-                    Text("Material Apple S/M: referencias previas.")
+                Section("Prueba · 0.1.11") {
+                    Text("Retira los widgets del laboratorio anteriores. En Original, añade Lab · Cristal original y tócalo. Guarda Original. Cambia a Transparente, toca el widget y guarda Transparente.")
+                    Text("Si la captura no cambia, solicita recarga, regresa a inicio y toca nuevamente. No guardes dos capturas con la misma hora de captura.").font(.caption)
+                    Button("Solicitar recarga") { WidgetCenter.shared.reloadAllTimelines() }
                 }
-                Section("Estado de WidgetKit") {
-                    Button("Consultar widgets añadidos") {
-                        WidgetCenter.shared.getCurrentConfigurations { response in
-                            DispatchQueue.main.async {
-                                switch response {
-                                case .success(let widgets):
-                                    result = widgets.map { $0.kind }.sorted().joined(separator:"\n")
-                                    if result.isEmpty { result = "Ninguno añadido." }
-                                case .failure(let error): result = error.localizedDescription
-                                }
-                            }
-                        }
+                Section("Captura recibida") {
+                    Text(report.isEmpty ? "Todavía no recibida. Toca el widget." : report).font(.caption2.monospaced()).textSelection(.enabled)
+                    Button("Guardar Original") { original = report }.disabled(report.isEmpty)
+                    Button("Guardar Transparente") { transparent = report }.disabled(report.isEmpty || report == original)
+                    Button("Copiar ambas capturas") {
+                        UIPasteboard.general.string = "ORIGINAL (etiqueta manual)\n" + original + "\n\nTRANSPARENTE (etiqueta manual)\n" + transparent
+                    }.disabled(original.isEmpty || transparent.isEmpty || original == transparent)
+                    Button("Borrar capturas guardadas", role: .destructive) {
+                        original = ""; transparent = ""; report = ""
                     }
-                    Text(result).font(.footnote)
-                }
-                Section("Archivo real · 0.1.10") {
-                    Text("Añade Cristal original. Si no aparece el informe, pulsa Actualizar y toca el widget en inicio.")
-                    Button("Solicitar recarga de vistas") {
-                        WidgetCenter.shared.reloadAllTimelines()
-                    }
-                    Text("La recarga de vistas no garantiza regenerar el descriptor. Comprueba Captured en el informe.").font(.caption)
-                    if !archiveTrace.isEmpty {
-                        Text(archiveTrace).font(.caption2.monospaced()).textSelection(.enabled)
-                        Button("Copiar informe del archivo") { UIPasteboard.general.string = archiveTrace }
-                    }
-                    Button("Copiar diagnóstico completo") {
-                        UIPasteboard.general.string = archiveTrace + "\n\n" + CWLabRuntimeInventory()
-                    }.disabled(archiveTrace.isEmpty)
-                }
-                Section("Diagnóstico de cristal · 0.1.10") {
-                    Button("Inspeccionar ChronoServices") { inventory = CWLabRuntimeInventory() }
-                    Text("Consulta firmas y objetos temporales de color. No cambia la apariencia ni envía parámetros a SpringBoard.").font(.caption)
-                    if !inventory.isEmpty {
-                        Button("Copiar informe") { UIPasteboard.general.string = inventory }
-                        Text(inventory).font(.caption2.monospaced()).textSelection(.enabled)
-                    }
+                    Text("Original: \(original.isEmpty ? "pendiente" : "guardado") · Transparente: \(transparent.isEmpty ? "pendiente" : "guardado")").font(.caption)
                 }
                 Section("Alcance") {
-                    Text("Proyecto de investigación independiente. No cambia el aspecto de ClearWidget. No usa capturas del fondo, IPC ni cuentas Apple.")
-                    Text("La presencia de un widget no demuestra que SpringBoard acepte su descriptor.")
+                    Text("Los contadores son llamadas de decodificación dentro de la extensión, acumuladas entre procesos; no son prueba de origen SpringBoard. hook=NO indica falta de cobertura. Una recarga no garantiza que iOS vuelva a decodificar.")
+                    Text("No cambia parámetros de cristal, no simula el fondo y no modifica ClearWidget.")
                 }
-            }.navigationTitle("Laboratorio de material")
+            }.navigationTitle("Material Lab")
         }
         .onOpenURL { url in
             guard url.scheme == "cwmateralab", url.host == "trace",
                   let encoded = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "data" })?.value,
-                  encoded.utf8.count <= 5700, let bytes = Data(base64Encoded: encoded), bytes.count <= 4200,
-                  let report = String(data: bytes, encoding: .utf8) else { return }
-            archiveTrace = report
+                  encoded.utf8.count <= 8800, let bytes = Data(base64Encoded: encoded), bytes.count <= 6500,
+                  let value = String(data: bytes, encoding: .utf8), value.hasPrefix("NativeMaterialLab 0.1.11\n") else { return }
+            report = value
         }
     }
 }

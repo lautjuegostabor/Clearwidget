@@ -39,13 +39,12 @@ jobs:
       - name: Build independent project
         run: |
           brew install xcodegen
-          python3 prepare-native-sdk.py
           xcodegen generate
           python3 - <<'PY'
           import plistlib
           for path in ('App/Info.plist','Widget/Info.plist'):
               with open(path,'rb') as f: p=plistlib.load(f)
-              assert p.get('CFBundleShortVersionString')=='0.1.10' and p.get('CFBundleVersion')=='11', (path,p)
+              assert p.get('CFBundleShortVersionString')=='0.1.11' and p.get('CFBundleVersion')=='12', (path,p)
           PY
           xcodebuild -project NativeMaterialLab.xcodeproj -scheme NativeMaterialLab -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
       - name: Verify package
@@ -59,39 +58,31 @@ jobs:
               info=plistlib.loads((pathlib.Path(p)/'Info.plist').read_bytes())
               print(b, info.get('CFBundleShortVersionString'), info.get('CFBundleVersion'))
               assert info['CFBundleIdentifier']==b, (p, info.get('CFBundleIdentifier'))
-              assert info['CFBundleShortVersionString']=='0.1.10' and info['CFBundleVersion']=='11', (p, info.get('CFBundleShortVersionString'), info.get('CFBundleVersion'))
+              assert info['CFBundleShortVersionString']=='0.1.11' and info['CFBundleVersion']=='12', (p, info.get('CFBundleShortVersionString'), info.get('CFBundleVersion'))
           bin=(pathlib.Path(sys.argv[2])/'NativeMaterialLabExtension').read_bytes()
-          for kind in (b'CWLabExactGlass',b'CWLabExactLightScheme',b'CWLabExactDarkScheme',b'CWLabSystem',b'CWLabClear',b'CWLabBlur',b'CWLabNativeSDKSmall',b'CWLabNativeSDKMedium'): assert kind in bin
-          assert b'encoding own host-glass descriptor' not in bin, 'obsolete host encoder present'
-          assert b'CWExact: original descriptor' in bin, 'exact encoder missing'
-          assert b'CWLabArchiveTrace.v1' in bin and b'CWTraceArchiver' in bin, 'archive tracer missing'
-          assert b'CWLabExactGlassLight6' not in bin, 'obsolete widget registered'
+          for marker in (b'CWLabExactGlass',b'CHSWidgetTintParameters',b'CHSGlassOptions',b'CHSWidgetRenderScheme',b'CHSConfiguredWidgetDescriptor',b'initWithBSXPCCoder:',b'CWLabPassiveDecode.v2',b'CWExact: original descriptor'): assert marker in bin, marker
+          for obsolete in (b'CWLabExactLightScheme',b'CWLabExactDarkScheme',b'CWLabExactVibrant',b'CWLabArchiveTrace.v1'): assert obsolete not in bin, obsolete
           host=plistlib.loads((pathlib.Path(sys.argv[1])/'Info.plist').read_bytes())
-          assert any('cwmateralab' in t.get('CFBundleURLSchemes',[]) for t in host.get('CFBundleURLTypes',[])), 'trace URL not registered'
-          assert b'preferredBackgroundStyle' in bin, 'native WidgetKit modifier not linked'
+          assert any('cwmateralab' in t.get('CFBundleURLSchemes',[]) for t in host.get('CFBundleURLTypes',[]))
           PY
           python3 - <<'PY'
           from pathlib import Path
           s=Path('Widget/LabWidget.swift').read_text()
-          for obsolete in ('exactLight', 'variant.lightening'):
-              assert obsolete not in s, obsolete
-          assert '.widgetURL(traceURL())' in s
-          assert '.preferredColorScheme(variant.preferredScheme)' in s
-          assert 'case .lightScheme: return .light' in s and 'case .darkScheme: return .dark' in s
-          assert 'ExactGlassLabWidget(variant: .lightScheme)' in s and 'ExactGlassLabWidget(variant: .darkScheme)' in s
-          assert 'CWLabTraceReport()' in s
+          assert s.count('AppIntentConfiguration(kind:')==1
+          assert 'var body: some Widget { ExactGlassLabWidget() }' in s
+          assert '.containerBackground(for: .widget) { Color.clear }' in s
+          assert '.preferredColorScheme(' not in s and '.opacity(' not in s
+          assert 'CWLabRenderReport(context)' in s and '.widgetURL(traceURL())' in s
           m=Path('Widget/NativeDescriptorLab.m').read_text()
-          assert 'CWTraceArchiver' in m and 'CWPublishTrace' in m
+          assert 'CWLabPatch' not in m and 'NSKeyedArchiver' not in m
+          assert 'setGlassOptions:' not in m and 'setFilterStyle:' not in m
           PY
-          xcrun nm -u "$ext/NativeMaterialLabExtension" | xcrun swift-demangle > native-imports.txt
-          grep -F 'WidgetConfiguration.preferredBackgroundStyle(WidgetKit.WidgetBackgroundStyle)' native-imports.txt
-          grep -F 'enum case for WidgetKit.WidgetBackgroundStyle.blur' native-imports.txt
           mkdir Payload
           cp -R "$app" Payload/
-          zip -qry NativeMaterialLab-0.1.10.ipa Payload
-          unzip -t NativeMaterialLab-0.1.10.ipa
+          zip -qry NativeMaterialLab-0.1.11.ipa Payload
+          unzip -t NativeMaterialLab-0.1.11.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: NativeMaterialLab-0.1.10
-          path: Research/NativeMaterialLab/NativeMaterialLab-0.1.10.ipa
+          name: NativeMaterialLab-0.1.11
+          path: Research/NativeMaterialLab/NativeMaterialLab-0.1.11.ipa
           if-no-files-found: error
