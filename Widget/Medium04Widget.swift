@@ -9,7 +9,8 @@ import UIKit
 // PNGs are the original unmodified resources; no screenshot of the wallpaper.
 struct Medium04Configuration: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Clear Medium 04"
-    @Parameter(title: "Acción principal") var home: SystemShortcut?
+    @Parameter(title: "Acción del saludo") var home: SystemShortcut?
+    @Parameter(title: "Abrir Reloj") var clock: SystemShortcut?
     @Parameter(title: "Abrir Calendario") var calendar: SystemShortcut?
     @Parameter(title: "Abrir Clima") var weather: SystemShortcut?
     @Parameter(title: "Opacidad del fondo", default: .full) var backgroundOpacity: AlbumOpacity
@@ -18,6 +19,7 @@ struct Medium04Configuration: WidgetConfigurationIntent {
     static var parameterSummary: some ParameterSummary {
         Summary {
             \.$home
+            \.$clock
             \.$calendar
             \.$weather
             \.$backgroundOpacity
@@ -107,9 +109,8 @@ private struct Medium04View: View {
     let material: Medium04Material
     private let locale = Locale(identifier: "es_AR")
 
-    // Explicit disjoint hit rectangles: upper-left Hello, upper-right date,
-    // lower-left weather, entire right-hand clock indicator opens main action.
-    // The original does not contain an interactive page navigator.
+    // Independent AppIntent buttons. No default URL to the host app.
+    // Neutral regions use the same extension-only intent as unconfigured controls.
     @ViewBuilder private func action<V: View>(_ shortcut: SystemShortcut?, label: String, @ViewBuilder content: () -> V) -> some View {
         if let shortcut {
             Button(intent: RunSystemShortcutIntent(shortcut: shortcut)) {
@@ -155,10 +156,7 @@ private struct Medium04View: View {
             let indicatorCenter = Medium04Geometry.indicatorCenter(minute: minute)
             let fillWidth = Medium04Geometry.fillWidth(minute: minute)
             let artwork = Medium04Geometry.artwork
-            let hello = Medium04Geometry.hello
-            let day = Medium04Geometry.day
-            let month = Medium04Geometry.month
-            let weather = Medium04Geometry.weather
+            let regions = Medium04Geometry.tapRegions(minute: minute)
             ZStack(alignment: .topLeading) {
                 // Source artwork (layer 31), width 1600, height 1300, y 140.
                 // Preserve the PNG's native aspect ratio and source layer alpha.
@@ -184,38 +182,21 @@ private struct Medium04View: View {
                     .frame(width: Medium04Geometry.indicatorWidth*x, height: Medium04Geometry.canvas*y)
                     .position(x: indicatorCenter*x, y: 800*y)
                     .allowsHitTesting(false)
-                clockText(dateString("HH"), x: x, y: y)
-                    .position(x: indicatorCenter*x, y: (Medium04Geometry.hourY + Medium04Geometry.digitHeight/2)*y)
-                    .allowsHitTesting(false)
-                clockText(dateString("mm"), x: x, y: y)
-                    .position(x: indicatorCenter*x, y: (Medium04Geometry.minuteY + Medium04Geometry.digitHeight/2)*y)
-                    .allowsHitTesting(false)
-                action(c.home, label: "Hora") {
-                    Color.clear.frame(width: Medium04Geometry.indicatorWidth*x, height: Medium04Geometry.canvas*y)
+                // Tile the entire root with non-overlapping interactive regions.
+                // Only the visible capsule opens Clock; its rail is decorative.
+                ForEach(regions.indices, id: \.self) { index in
+                    let region = regions[index]
+                    let box = region.box
+                    action(shortcut(for: region.role), label: label(for: region.role)) {
+                        ZStack(alignment: .topLeading) {
+                            Color.clear
+                            regionContent(region, x: x, y: y)
+                        }
+                        .frame(width: box.width*x, height: box.height*y)
+                    }
+                    .frame(width: box.width*x, height: box.height*y)
+                    .position(x: box.midX*x, y: box.midY*y)
                 }
-                .position(x: indicatorCenter*x, y: 800*y)
-
-                // Source Info group: all four rects in root coordinates.
-                action(c.home, label: "Inicio") {
-                    Medium04Raster(name: "Info", fraction: c.imageOpacity.fraction)
-                        .frame(width: hello.width*x, height: hello.height*y)
-                }
-                .position(x: hello.midX*x, y: hello.midY*y)
-
-                action(c.calendar, label: "Calendario") {
-                    infoText(dateString("dd EEEE"), x: x, y: y, alignment: .trailing)
-                }
-                .position(x: day.midX*x, y: day.midY*y)
-
-                action(c.weather, label: "Clima") {
-                    infoText(weatherLabel, x: x, y: y, alignment: .leading)
-                }
-                .position(x: weather.midX*x, y: weather.midY*y)
-
-                action(c.calendar, label: "Mes actual") {
-                    infoText(dateString("MMMM"), x: x, y: y, alignment: .trailing)
-                }
-                .position(x: month.midX*x, y: month.midY*y)
             }
             .frame(width: g.size.width, height: g.size.height)
         }
@@ -229,6 +210,59 @@ private struct Medium04View: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
+        }
+    }
+
+
+    private func shortcut(for role: Medium04Geometry.TapRole) -> SystemShortcut? {
+        switch role {
+        case .greeting: return entry.configuration.home
+        case .day, .month: return entry.configuration.calendar
+        case .weather: return entry.configuration.weather
+        case .clock: return entry.configuration.clock
+        case .neutral: return nil
+        }
+    }
+
+    private func label(for role: Medium04Geometry.TapRole) -> String {
+        switch role {
+        case .greeting: return "Acción del saludo"
+        case .day: return "Abrir Calendario"
+        case .month: return "Abrir Calendario, mes actual"
+        case .weather: return "Abrir Clima"
+        case .clock: return "Abrir Reloj"
+        case .neutral: return "Sin acción"
+        }
+    }
+
+    @ViewBuilder private func regionContent(_ region: Medium04Geometry.TapRegion, x: CGFloat, y: CGFloat) -> some View {
+        let box = region.box
+        let c = entry.configuration
+        switch region.role {
+        case .greeting:
+            let target = Medium04Geometry.hello
+            Medium04Raster(name: "Info", fraction: c.imageOpacity.fraction)
+                .frame(width: target.width*x, height: target.height*y)
+                .position(x: (target.midX-box.minX)*x, y: (target.midY-box.minY)*y)
+        case .day:
+            let target = Medium04Geometry.day
+            infoText(dateString("dd EEEE"), x: x, y: y, alignment: .trailing)
+                .position(x: (target.midX-box.minX)*x, y: (target.midY-box.minY)*y)
+        case .month:
+            let target = Medium04Geometry.month
+            infoText(dateString("MMMM"), x: x, y: y, alignment: .trailing)
+                .position(x: (target.midX-box.minX)*x, y: (target.midY-box.minY)*y)
+        case .weather:
+            let target = Medium04Geometry.weather
+            infoText(weatherLabel, x: x, y: y, alignment: .leading)
+                .position(x: (target.midX-box.minX)*x, y: (target.midY-box.minY)*y)
+        case .clock:
+            clockText(dateString("HH"), x: x, y: y)
+                .position(x: box.width*x/2, y: (Medium04Geometry.hourY + Medium04Geometry.digitHeight/2-box.minY)*y)
+            clockText(dateString("mm"), x: x, y: y)
+                .position(x: box.width*x/2, y: (Medium04Geometry.minuteY + Medium04Geometry.digitHeight/2-box.minY)*y)
+        case .neutral:
+            Color.clear
         }
     }
 

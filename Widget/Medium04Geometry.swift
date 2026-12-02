@@ -31,6 +31,43 @@ enum Medium04Geometry {
     static let minuteY: CGFloat = 786
     static let digitHeight: CGFloat = 160
 
+
+    // Touch rectangles tile the entire widget. Real targets have padding
+    // around their original artwork; every remaining rectangle is neutral.
+    enum TapRole: String { case greeting, day, month, weather, clock, neutral }
+    struct TapRegion {
+        let role: TapRole
+        let box: Box
+    }
+    static func tapRegions(minute: Int) -> [TapRegion] {
+        var result: [TapRegion] = []
+        func add(_ role: TapRole, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) {
+            if width > 0 && height > 0 {
+                result.append(TapRegion(role: role, box: Box(x: x, y: y, width: width, height: height)))
+            }
+        }
+        func row(_ y: CGFloat, _ height: CGFloat, _ targets: [(TapRole, CGFloat, CGFloat)]) {
+            var cursor: CGFloat = 0
+            for (role, left, right) in targets {
+                add(.neutral, cursor, y, left - cursor, height)
+                add(role, left, y, right - left, height)
+                cursor = right
+            }
+            add(.neutral, cursor, y, canvas - cursor, height)
+        }
+        row(0, 100, [])
+        row(100, 430, [(.greeting, 55, 480), (.day, 900, 1540)])
+        row(530, 35, [])
+        let center = indicatorCenter(minute: minute)
+        let left = max(0, center - 120)
+        let right = min(canvas, center + 120)
+        row(565, 470, [(.clock, left, right)])
+        row(1035, 55, [])
+        row(1090, 430, [(.weather, 55, 710), (.month, 900, 1540)])
+        row(1520, 80, [])
+        return result
+    }
+
     static func indicatorLeft(minute: Int) -> CGFloat {
         40 + 1300 * CGFloat(min(1439, max(0, minute))) / 1439
     }
