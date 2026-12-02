@@ -63,7 +63,8 @@ struct AppleWeatherInput: Decodable {
                                       weather_code: rows.map { Self.code($0.condition) }, is_day: rows.map { $0.isDay ? 1 : 0 })
         let zone = x.timezone.flatMap(TimeZone.init(identifier:)) ?? .autoupdatingCurrent
         return ForecastCache(fetchedAt: now, payload: ForecastPayload(current: c, hourly: h, timezone: zone.identifier),
-                             source: "apple", location: position, tomorrowMaximum: x.tomorrowHigh, todayLow: x.todayLow)
+                             source: "apple", location: position, tomorrowMaximum: x.tomorrowHigh, todayLow: x.todayLow,
+                             appleConditions: rows.map { $0.condition })
     }
 }
 
