@@ -105,31 +105,31 @@ enum AlbumPhotoAlpha {
 // Rasterize only the decorative ring, never the photo or its alpha.
 // Full-color image rendering preserves the chosen dark colors in accented mode.
 private enum AlbumFrameArt {
-    static let image: UIImage = {
+    // Separate, non-overlapping RGBA bands. Use the same native concentric
+    // shape paths for the photo and both rings, not guessed corner radii.
+    static func image(outer: Double, inner: Double, photoPath: Path, innerPath: Path,
+                      side: CGFloat) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.opaque = false
         format.scale = 3
-        let size = CGSize(width: 260, height: 260)
+        format.preferredRange = .standard
+        let size = CGSize(width: side, height: side)
         return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
             let context = renderer.cgContext
             let bounds = CGRect(origin: .zero, size: size)
-            let photoBounds = bounds.insetBy(dx: 10, dy: 10)
-            let photoPath = RoundedRectangle(cornerRadius: 41, style: .continuous).path(in: photoBounds)
-            // Full square reaches every outer edge. SpringBoard owns the final clipping.
-            // The center is an actual alpha-zero hole, so this ring never darkens the photo.
+            // Outer band fills the square up to the photo boundary.
+            // SpringBoard clips the square to the real widget silhouette.
             context.addRect(bounds)
             context.addPath(photoPath.cgPath)
-            context.setFillColor(UIColor(red: 31.0/255, green: 34.0/255, blue: 41.0/255, alpha: 0.90).cgColor)
+            context.setFillColor(UIColor(red: 30.0/255, green: 34.0/255, blue: 42.0/255, alpha: CGFloat(outer)).cgColor)
             context.drawPath(using: .eoFill)
-            // Opaque charcoal inner ring from the lower swatch of the reference.
-            let innerRect = photoBounds.insetBy(dx: 2.25, dy: 2.25)
-            let innerPath = RoundedRectangle(cornerRadius: 38.75, style: .continuous).path(in: innerRect)
+            // Inner band has no overlap with the outer band or center.
+            context.addPath(photoPath.cgPath)
             context.addPath(innerPath.cgPath)
-            context.setStrokeColor(UIColor(red: 26.0/255, green: 27.0/255, blue: 32.0/255, alpha: 1.0).cgColor)
-            context.setLineWidth(4.5)
-            context.strokePath()
+            context.setFillColor(UIColor(red: 26.0/255, green: 27.0/255, blue: 33.0/255, alpha: CGFloat(inner)).cgColor)
+            context.drawPath(using: .eoFill)
         }
-    }()
+    }
 }
 
 struct AlbumSmallView: View {
@@ -140,6 +140,8 @@ struct AlbumSmallView: View {
     let shortcut: SystemShortcut?
     let clockShortcut: SystemShortcut?
     let weatherShortcut: SystemShortcut?
+    let outerOpacity: Double
+    let innerOpacity: Double
 
     var body: some View {
         GeometryReader { g in
@@ -171,8 +173,16 @@ struct AlbumSmallView: View {
     }
 
     private func artwork(_ s: CGFloat) -> some View {
-        let side: CGFloat = 240*s
-        let frame = RoundedRectangle(cornerRadius: 41*s, style: .continuous)
+        let side: CGFloat = 248*s
+        let photoInset: CGFloat = 6*s
+        let innerWidth: CGFloat = 5.5*s
+        let bounds = CGRect(x: 0, y: 0, width: 260*s, height: 260*s)
+        let frame = ContainerRelativeShape().inset(by: photoInset)
+        let inside = ContainerRelativeShape().inset(by: photoInset + innerWidth)
+        let ring = AlbumFrameArt.image(outer: outerOpacity, inner: innerOpacity,
+                                       photoPath: frame.path(in: bounds),
+                                       innerPath: inside.path(in: bounds),
+                                       side: 260*s)
         return ZStack {
             ZStack {
                 if let photo {
@@ -191,10 +201,11 @@ struct AlbumSmallView: View {
                 }
             }
             .frame(width: side, height: side)
+            .frame(width: 260*s, height: 260*s)
             .clipShape(frame)
             .position(x: 130*s, y: 130*s)
             .accessibilityHidden(true)
-            Image(uiImage: AlbumFrameArt.image)
+            Image(uiImage: ring)
                 .resizable()
                 .widgetAccentedRenderingMode(.fullColor)
                 .frame(width: 260*s, height: 260*s)
@@ -220,7 +231,7 @@ struct AlbumSmallView: View {
                                 .frame(width: 77*s, alignment: .leading)
                                 .shadow(color: .black.opacity(0.85), radius: 1.5*s, x: 0, y: 1*s)
                                 .shadow(color: .black.opacity(0.45), radius: 4*s, x: 0, y: 1*s)
-                                .position(x: 73.5*s, y: 31*s)
+                                .position(x: 71.5*s, y: 31*s)
                         }
                         .frame(width: 112*s, height: 86*s)
                     }
@@ -242,7 +253,7 @@ struct AlbumSmallView: View {
                             }
                             .frame(width: 64*s)
                             .frame(width: 94*s, height: 86*s, alignment: .bottomLeading)
-                            .offset(y: -22*s)
+                            .offset(x: 2*s, y: -22*s)
                             .frame(width: 94*s, height: 86*s)
                         }
                     } else {
