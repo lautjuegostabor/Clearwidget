@@ -2,32 +2,11 @@ import SwiftUI
 import WidgetKit
 import Photos
 import UIKit
+import CoreText
 
 // No app-group entitlement, no access to another app's sandbox, no system mutation.
 // PhotoKit reads the authorized album in the extension itself.
 enum AlbumPhotoSource {
-    static func slot(_ date: Date, rotation: AlbumRotation) -> Int {
-        Int(floor(date.timeIntervalSince1970 / rotation.seconds))
-    }
-    static func nextDate(_ date: Date, rotation: AlbumRotation) -> Date {
-        Date(timeIntervalSince1970: Double(slot(date, rotation: rotation) + 1) * rotation.seconds)
-    }
-    static func index(slot: Int, count: Int, order: AlbumOrder, albumID: String) -> Int {
-        guard count > 1 else { return 0 }
-        let step = ((slot % count) + count) % count
-        guard order == .shuffled else { return step }
-        var seed: UInt64 = 14695981039346656037
-        for byte in albumID.utf8 { seed = (seed ^ UInt64(byte)) &* 1099511628211 }
-        let offset = Int(seed % UInt64(count))
-        var stride = Int((seed >> 16) % UInt64(count - 1)) + 1
-        func gcd(_ a: Int, _ b: Int) -> Int {
-            var x = a, y = b
-            while y != 0 { let r = x % y; x = y; y = r }
-            return x
-        }
-        while gcd(stride, count) != 1 { stride = stride % (count - 1) + 1 }
-        return Int((Int64(step) * Int64(stride) + Int64(offset)) % Int64(count))
-    }
     static func image(album: AlbumEntity?, date: Date, rotation: AlbumRotation, order: AlbumOrder) async -> UIImage? {
         guard AlbumLibrary.authorized, let album,
               let collection = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [album.id], options: nil).firstObject else { return nil }
@@ -36,7 +15,7 @@ enum AlbumPhotoSource {
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
         let assets = PHAsset.fetchAssets(in: collection, options: options)
         guard assets.count > 0 else { return nil }
-        let selected = index(slot: slot(date, rotation: rotation), count: assets.count, order: order, albumID: album.id)
+        let selected = AlbumSchedule.index(slot: AlbumSchedule.slot(date, seconds: rotation.seconds), count: assets.count, shuffled: order == .shuffled, albumID: album.id)
         let request = PHImageRequestOptions()
         request.deliveryMode = .highQualityFormat
         request.resizeMode = .exact
@@ -89,6 +68,18 @@ private final class AlbumImageRequest: @unchecked Sendable {
     }
 }
 
+private enum AlbumTypography {
+    static let registered: Void = {
+        if let url = Bundle.main.url(forResource: "Dosis-Bold", withExtension: "ttf") {
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        }
+    }()
+    static func font(_ size: CGFloat) -> Font {
+        _ = registered
+        return .custom("Dosis-Bold", fixedSize: size)
+    }
+}
+
 struct AlbumSmallView: View {
     let photo: UIImage?
     let albumSelected: Bool
@@ -128,7 +119,7 @@ struct AlbumSmallView: View {
                         weatherIcon
                             .frame(width: 39*s, height: 39*s)
                         Text(WeatherReading.degrees(weather.current))
-                            .font(.custom("Dosis-Bold", fixedSize: 23*s))
+                            .font(AlbumTypography.font(23*s))
                             .lineLimit(1)
                     }
                     .frame(width: 64*s, height: 68*s)
@@ -139,7 +130,7 @@ struct AlbumSmallView: View {
                     clock.fill(Color(red: 44.0/255, green: 51.0/255, blue: 62.0/255).opacity(0.86))
                     clock.strokeBorder(edge, lineWidth: 6*s)
                     Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "es_AR")))
-                        .font(.custom("Dosis-Bold", fixedSize: 27*s))
+                        .font(AlbumTypography.font(27*s))
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                         .frame(width: 96*s)
