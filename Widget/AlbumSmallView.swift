@@ -102,40 +102,72 @@ enum AlbumPhotoAlpha {
     }
 }
 
+// Rasterize only the decorative ring, never the photo or its alpha.
+// Full-color image rendering preserves the chosen dark colors in accented mode.
+private enum AlbumFrameArt {
+    static let image: UIImage = {
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = false
+        format.scale = 3
+        let size = CGSize(width: 240, height: 240)
+        return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
+            let context = renderer.cgContext
+            let bounds = CGRect(origin: .zero, size: size)
+            func ring(inset: CGFloat, width: CGFloat, color: UIColor) {
+                let rect = bounds.insetBy(dx: inset, dy: inset)
+                let path = RoundedRectangle(cornerRadius: 41-inset, style: .continuous).path(in: rect)
+                context.addPath(path.cgPath)
+                context.setStrokeColor(color.cgColor)
+                context.setLineWidth(width)
+                context.strokePath()
+            }
+            ring(inset: 1.5, width: 3, color: UIColor(red: 26.0/255, green: 27.0/255, blue: 32.0/255, alpha: 0.85))
+            ring(inset: 3.75, width: 1.5, color: UIColor(red: 31.0/255, green: 34.0/255, blue: 41.0/255, alpha: 0.85))
+        }
+    }()
+}
+
 struct AlbumSmallView: View {
     let photo: UIImage?
     let albumSelected: Bool
     let weather: WeatherReading
     let appearance: WidgetAppearance
     let shortcut: SystemShortcut?
-    private let outerEdge = Color(red: 26.0/255, green: 27.0/255, blue: 32.0/255)
-    private let innerEdge = Color(red: 31.0/255, green: 34.0/255, blue: 41.0/255)
+    let clockShortcut: SystemShortcut?
+    let weatherShortcut: SystemShortcut?
+
     var body: some View {
         GeometryReader { g in
             let s = min(g.size.width, g.size.height) / 260
-            Group {
-                if let shortcut {
-                    Button(intent: RunSystemShortcutIntent(shortcut: shortcut)) {
-                        artwork(s).contentShape(.interaction, Rectangle())
-                    }
-                } else {
-                    Button(intent: StayOnGlassSmall()) {
-                        artwork(s).contentShape(.interaction, Rectangle())
-                    }
-                }
-            }
-            .buttonStyle(.plain)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-            .accessibilityHint(shortcut == nil ? "Sin acción configurada" : "Abrir acción configurada")
+            artwork(s)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         }
         .foregroundStyle(.white)
         .containerBackground(for: .widget) { Color.clear }
     }
 
+    @ViewBuilder
+    private func action<V: View>(_ shortcut: SystemShortcut?, label: String,
+                                 @ViewBuilder content: () -> V) -> some View {
+        Group {
+            if let shortcut {
+                Button(intent: RunSystemShortcutIntent(shortcut: shortcut)) {
+                    content().contentShape(.interaction, Rectangle())
+                }
+            } else {
+                Button(intent: StayOnGlassSmall()) {
+                    content().contentShape(.interaction, Rectangle())
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityHint(shortcut == nil ? "Elegí la aplicación en Editar widget" : "Abrir aplicación configurada")
+    }
+
     private func artwork(_ s: CGFloat) -> some View {
-        let side: CGFloat = 192*s
-        let frame = RoundedRectangle(cornerRadius: 30*s, style: .continuous)
-        let clock = RoundedRectangle(cornerRadius: 17*s, style: .continuous)
+        let side: CGFloat = 240*s
+        let frame = RoundedRectangle(cornerRadius: 41*s, style: .continuous)
         return ZStack {
             ZStack {
                 if let photo {
@@ -155,39 +187,66 @@ struct AlbumSmallView: View {
             }
             .frame(width: side, height: side)
             .clipShape(frame)
-            .overlay { frame.strokeBorder(outerEdge, lineWidth: 4*s) }
-            .overlay { frame.inset(by: 1.5*s).strokeBorder(innerEdge, lineWidth: 1.5*s) }
+            .overlay {
+                Image(uiImage: AlbumFrameArt.image)
+                    .resizable()
+                    .widgetAccentedRenderingMode(.fullColor)
+                    .frame(width: side, height: side)
+                    .allowsHitTesting(false)
+            }
             .position(x: 130*s, y: 130*s)
+            .accessibilityHidden(true)
 
-            if weather.current != nil {
-                VStack(spacing: 1*s) {
-                    weatherIcon.frame(width: 35*s, height: 35*s)
-                        .shadow(color: .black.opacity(0.80), radius: 1.5*s, x: 0, y: 1*s)
-                        .shadow(color: .black.opacity(0.40), radius: 4*s, x: 0, y: 1*s)
-                    Text(WeatherReading.degrees(weather.current))
-                        .font(AlbumTypography.font(23*s))
-                        .lineLimit(1)
-                        .shadow(color: .black.opacity(0.85), radius: 1.5*s, x: 0, y: 1*s)
-                        .shadow(color: .black.opacity(0.45), radius: 4*s, x: 0, y: 1*s)
+            // Four non-overlapping hit rectangles, three actions. The large
+            // photo zone and the gap between the labels both open Photos.
+            // No nested buttons or shared default widget URL.
+            VStack(spacing: 0) {
+                action(shortcut, label: "Abrir Fotos") {
+                    Color.clear.frame(width: 260*s, height: 174*s)
                 }
-                .frame(width: 64*s, height: 66*s, alignment: .center)
-                .position(x: 183*s, y: 186*s)
-                .accessibilityElement(children: .combine)
+                HStack(spacing: 0) {
+                    action(clockShortcut, label: "Abrir Reloj") {
+                        Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "es_AR")))
+                            .font(AlbumTypography.font(26*s))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .frame(width: 84*s, alignment: .leading)
+                            .shadow(color: .black.opacity(0.85), radius: 1.5*s, x: 0, y: 1*s)
+                            .shadow(color: .black.opacity(0.45), radius: 4*s, x: 0, y: 1*s)
+                            .frame(width: 112*s, height: 86*s, alignment: .bottomTrailing)
+                            .offset(y: -22*s)
+                            .frame(width: 112*s, height: 86*s)
+                    }
+                    action(shortcut, label: "Abrir Fotos") {
+                        Color.clear.frame(width: 54*s, height: 86*s)
+                    }
+                    if weather.current != nil {
+                        action(weatherShortcut, label: "Abrir Clima") {
+                            VStack(spacing: 1*s) {
+                                weatherIcon.frame(width: 35*s, height: 35*s)
+                                    .shadow(color: .black.opacity(0.80), radius: 1.5*s, x: 0, y: 1*s)
+                                    .shadow(color: .black.opacity(0.40), radius: 4*s, x: 0, y: 1*s)
+                                Text(WeatherReading.degrees(weather.current))
+                                    .font(AlbumTypography.font(26*s))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                    .shadow(color: .black.opacity(0.85), radius: 1.5*s, x: 0, y: 1*s)
+                                    .shadow(color: .black.opacity(0.45), radius: 4*s, x: 0, y: 1*s)
+                            }
+                            .frame(width: 64*s)
+                            .frame(width: 94*s, height: 86*s, alignment: .bottomLeading)
+                            .offset(y: -22*s)
+                            .frame(width: 94*s, height: 86*s)
+                        }
+                    } else {
+                        action(shortcut, label: "Abrir Fotos") {
+                            Color.clear.frame(width: 94*s, height: 86*s)
+                        }
+                    }
+                }
             }
-
-            ZStack {
-                clock.fill(outerEdge.opacity(0.88))
-                clock.strokeBorder(outerEdge, lineWidth: 4*s)
-                clock.inset(by: 1.5*s).strokeBorder(innerEdge, lineWidth: 1.5*s)
-                Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "es_AR")))
-                    .font(AlbumTypography.font(26*s))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                    .frame(width: 96*s, alignment: .center)
-            }
-            .frame(width: 112*s, height: 48*s)
-            .position(x: 80*s, y: 219*s)
+            .frame(width: 260*s, height: 260*s)
         }
         .frame(width: 260*s, height: 260*s)
     }
