@@ -1,0 +1,16 @@
+name: Stop queued Medium04 build
+on:
+  push:
+    branches: [inspect-medium04-assets]
+    paths: ['.github/workflows/cancel-medium04.yml']
+permissions:
+  contents: read
+concurrency:
+  group: clearwidget-refs/heads/v0.5.31-medium04
+  cancel-in-progress: true
+jobs:
+  stop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo "Queued build superseded at user's request; no IPA build."
