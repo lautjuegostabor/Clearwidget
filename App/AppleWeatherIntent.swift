@@ -55,7 +55,7 @@ struct AppleWeatherUpdateIntent: AppIntent {
     static var parameterSummary: some ParameterSummary { Summary("Guardar clima de Apple \(\.$forecastJSON)") }
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         try await ShortcutWriter.shared.weather(forecastJSON)
-        WidgetCenter.shared.reloadTimelines(ofKind: "ClearWidget")
+        WidgetCenter.shared.reloadAllTimelines()
         return .result(value: "Pronóstico guardado y releído dentro de WidgetKit. Recarga solicitada; Diagnóstico ClearWidget permite comprobar el timeline.")
     }
 }
@@ -95,7 +95,7 @@ struct NativeAppleWeatherIntent: AppIntent {
             hourlyDates: hourlyDates, hourlyTemperatures: hourlyTemperatures, hourlyConditions: hourlyConditions,
             todayLow: todayLow, tomorrowHigh: tomorrowHigh, at: now)
         try await ShortcutWriter.shared.nativeWeather(cache, at: now)
-        WidgetCenter.shared.reloadTimelines(ofKind: "ClearWidget")
+        WidgetCenter.shared.reloadAllTimelines()
         return .result(value: "Clima Apple guardado y releído. Actualización del widget solicitada.")
     }
 }
@@ -112,7 +112,7 @@ struct ActivityUpdateIntent: AppIntent {
     static var parameterSummary: some ParameterSummary { Summary("Guardar \(\.$steps) pasos y \(\.$kcal) kcal de \(\.$source)") }
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         try await ShortcutWriter.shared.activity(source, steps, kcal)
-        WidgetCenter.shared.reloadTimelines(ofKind: "ClearWidget")
+        WidgetCenter.shared.reloadAllTimelines()
         return .result(value: "Actividad guardada y releída dentro de WidgetKit. Recarga solicitada; Diagnóstico ClearWidget permite comprobar el timeline.")
     }
 }
@@ -123,7 +123,7 @@ struct ClearWidgetStatusIntent: AppIntent {
     static var allowedExecutionTargets: IntentExecutionTargets { .widgetKitExtension }
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         let result = try await ShortcutWriter.shared.diagnostic()
-        WidgetCenter.shared.reloadTimelines(ofKind: "ClearWidget")
+        WidgetCenter.shared.reloadAllTimelines()
         return .result(value: result)
     }
 }
