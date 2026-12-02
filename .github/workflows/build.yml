@@ -11,10 +11,57 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: xcode-27
-    timeout-minutes: 20
+    runs-on: macos-26
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
+      - name: Provision Apple Xcode 27.2 on alternate macOS runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          sw_vers
+          uname -m
+          ls -d /Applications/Xcode*.app || true
+          for app in /Applications/Xcode*.app; do
+            if DEVELOPER_DIR="$app/Contents/Developer" xcodebuild -version 2>/dev/null | grep -Eq '^Xcode 27([.]|$)'; then
+              echo "Xcode 27 already installed"
+              exit 0
+            fi
+          done
+          test "$(uname -m)" = arm64
+          python3 - <<'PY'
+          import subprocess
+          version=tuple(map(int,subprocess.check_output(['sw_vers','-productVersion'],text=True).strip().split('.')))
+          assert version >= (26,6), 'Xcode 27 requires macOS 26.6 or newer'
+          PY
+          work="$(mktemp -d)"
+          cd "$work"
+          # Official Apple CDN only. Do not use mirrors or credentials.
+          url="https://download.developer.apple.com/Developer_Tools/Xcode_27.2/Xcode_27.2.xip"
+          if ! curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 25 --range 0-15 --max-filesize 1048576 "$url" -o probe.bin; then
+            echo "::error::Apple Xcode archive is not accessible anonymously on this runner."
+            exit 1
+          fi
+          python3 - <<'PY'
+          from pathlib import Path
+          assert Path('probe.bin').read_bytes()[:4] == b'xar!', 'Apple returned a login page rather than a signed XIP'
+          PY
+          curl --fail --location --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time 1200 --retry 1 --max-filesize 2500000000 "$url" -o Xcode.xip
+          # Apple's xip verifies the archive signature before extraction.
+          /usr/bin/xip --expand Xcode.xip
+          rm Xcode.xip
+          test -d Xcode.app
+          sudo mv Xcode.app /Applications/Xcode_27.2.app
+          export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
+          xcodebuild -version | grep -Fx 'Xcode 27.2'
+          sudo xcodebuild -license accept
+          sudo xcodebuild -runFirstLaunch
+          if ! xcodebuild -showsdks | grep -E 'iphoneos27'; then
+            xcodebuild -downloadPlatform iOS
+          fi
+          xcodebuild -showsdks | grep -E 'iphoneos27'
+          cd /
+          rm -rf "$work"
       - name: Select iOS 27 SDK or newer
         shell: bash
         run: |
