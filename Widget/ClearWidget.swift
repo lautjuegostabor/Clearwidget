@@ -94,6 +94,8 @@ struct ClearConfiguration: WidgetConfigurationIntent {
     @Parameter(title: "Abrir Clima") var albumWeatherAction: SystemShortcut?
     @Parameter(title: "Rotación de fotos", default: .halfHour) var albumRotation: AlbumRotation
     @Parameter(title: "Opacidad de foto", default: .ninetyFive) var albumOpacity: AlbumOpacity
+    @Parameter(title: "Opacidad del borde exterior", default: .ninety) var albumOuterOpacity: AlbumOpacity
+    @Parameter(title: "Opacidad del borde interior", default: .full) var albumInnerOpacity: AlbumOpacity
     @Parameter(title: "Orden de fotos", default: .shuffled) var albumOrder: AlbumOrder
     @Parameter(title: "Abrir Actividad") var activityAction: SystemShortcut?
     @Parameter(title: "Fuente de actividad", default: .miFitness) var activityProvider: ActivityProvider
@@ -116,6 +118,8 @@ struct ClearConfiguration: WidgetConfigurationIntent {
                         \.$album
                         \.$albumRotation
                         \.$albumOpacity
+                        \.$albumOuterOpacity
+                        \.$albumInnerOpacity
                         \.$albumOrder
                         \.$albumAction
                         \.$albumClockAction
@@ -153,7 +157,8 @@ private struct Entry: TimelineEntry {
     var displayedWeatherFetchedAt: Date? = nil
     var appearanceRecord: AppearanceRecord? = nil
     var albumPhoto: UIImage? = nil
-    var appearance: WidgetAppearance { appearanceRecord?.selection ?? .system }
+    var forceNativeClear = false
+    var appearance: WidgetAppearance { forceNativeClear ? .clear : (appearanceRecord?.selection ?? .system) }
 }
 
 private struct Provider: AppIntentTimelineProvider {
@@ -550,7 +555,9 @@ private struct FamilyRoot: View {
                     weather: entry.glass.current, appearance: entry.appearance,
                     shortcut: entry.configuration.albumAction,
                     clockShortcut: entry.configuration.albumClockAction,
-                    weatherShortcut: entry.configuration.albumWeatherAction)
+                    weatherShortcut: entry.configuration.albumWeatherAction,
+                    outerOpacity: entry.configuration.albumOuterOpacity.fraction,
+                    innerOpacity: entry.configuration.albumInnerOpacity.fraction)
             case .animated:
                 ClearSmall21View(date: entry.date, page: entry.smallPage, weather: entry.glass.current,
                     todayLow: entry.todayLow, battery: entry.battery, activity: entry.activity,
@@ -588,12 +595,16 @@ struct AlbumWidgetConfiguration: WidgetConfigurationIntent {
     @Parameter(title: "Abrir Clima") var albumWeatherAction: SystemShortcut?
     @Parameter(title: "Rotación de fotos", default: .halfHour) var albumRotation: AlbumRotation
     @Parameter(title: "Opacidad de foto", default: .ninetyFive) var albumOpacity: AlbumOpacity
+    @Parameter(title: "Opacidad del borde exterior", default: .ninety) var albumOuterOpacity: AlbumOpacity
+    @Parameter(title: "Opacidad del borde interior", default: .full) var albumInnerOpacity: AlbumOpacity
     @Parameter(title: "Orden de fotos", default: .shuffled) var albumOrder: AlbumOrder
     static var parameterSummary: some ParameterSummary {
         Summary {
             \.$album
             \.$albumRotation
             \.$albumOpacity
+            \.$albumOuterOpacity
+            \.$albumInnerOpacity
             \.$albumOrder
             \.$albumAction
                         \.$albumClockAction
@@ -610,6 +621,8 @@ struct AlbumWidgetConfiguration: WidgetConfigurationIntent {
         c.albumWeatherAction = albumWeatherAction
         c.albumRotation = albumRotation
         c.albumOpacity = albumOpacity
+        c.albumOuterOpacity = albumOuterOpacity
+        c.albumInnerOpacity = albumInnerOpacity
         c.albumOrder = albumOrder
         return c
     }
@@ -635,7 +648,9 @@ private struct DedicatedAlbumWidget: Widget {
                            weather: entry.glass.current, appearance: .clear,
                            shortcut: entry.configuration.albumAction,
                     clockShortcut: entry.configuration.albumClockAction,
-                    weatherShortcut: entry.configuration.albumWeatherAction)
+                    weatherShortcut: entry.configuration.albumWeatherAction,
+                    outerOpacity: entry.configuration.albumOuterOpacity.fraction,
+                    innerOpacity: entry.configuration.albumInnerOpacity.fraction)
         }
         .configurationDisplayName("Álbum transparente")
         .description("Fotos, reloj y clima. Fondo transparente solicitado de forma independiente.")
@@ -645,11 +660,32 @@ private struct DedicatedAlbumWidget: Widget {
     }
 }
 
+// Opt-in variant: same layouts, intents and data; fixed transparent descriptor
+// as in the dedicated album. Existing placed widgets keep their preferences.
+private struct NativeClearWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "ClearWidgetNative", intent: ClearConfiguration.self, provider: Provider()) { entry in
+            FamilyRoot(entry: nativeEntry(entry))
+        }
+        .configurationDisplayName("ClearWidget transparente")
+        .description("Los mismos diseños Small y Medium con la transparencia nativa de Álbum.")
+        .supportedFamilies([.systemSmall, .systemMedium])
+        .contentMarginsDisabled()
+        .containerBackgroundRemovable(true)
+    }
+    private func nativeEntry(_ entry: Entry) -> Entry {
+        var copy = entry
+        copy.forceNativeClear = true
+        return copy
+    }
+}
+
 @main
 struct ClearWidgetBundle: WidgetBundle {
     init() { CWInstallGlassDescriptorHook() }
     var body: some Widget {
         ClearWidget()
         DedicatedAlbumWidget()
+        NativeClearWidget()
     }
 }
