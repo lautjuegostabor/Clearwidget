@@ -89,7 +89,9 @@ struct ClearConfiguration: WidgetConfigurationIntent {
     @Parameter(title: "Abrir Calendario") var calendar: SystemShortcut?
     @Parameter(title: "Diseño", default: .glass) var design: SmallDesign
     @Parameter(title: "Álbum de Fotos") var album: AlbumEntity?
-    @Parameter(title: "Acción al tocar Álbum") var albumAction: SystemShortcut?
+    @Parameter(title: "Abrir Fotos") var albumAction: SystemShortcut?
+    @Parameter(title: "Abrir Reloj") var albumClockAction: SystemShortcut?
+    @Parameter(title: "Abrir Clima") var albumWeatherAction: SystemShortcut?
     @Parameter(title: "Rotación de fotos", default: .halfHour) var albumRotation: AlbumRotation
     @Parameter(title: "Opacidad de foto", default: .ninetyFive) var albumOpacity: AlbumOpacity
     @Parameter(title: "Orden de fotos", default: .shuffled) var albumOrder: AlbumOrder
@@ -116,6 +118,8 @@ struct ClearConfiguration: WidgetConfigurationIntent {
                         \.$albumOpacity
                         \.$albumOrder
                         \.$albumAction
+                        \.$albumClockAction
+                        \.$albumWeatherAction
                     }
                 } otherwise: {
                     Summary {
@@ -544,7 +548,9 @@ private struct FamilyRoot: View {
             case .album:
                 AlbumSmallView(photo: entry.albumPhoto, albumSelected: entry.configuration.album != nil,
                     weather: entry.glass.current, appearance: entry.appearance,
-                    shortcut: entry.configuration.albumAction)
+                    shortcut: entry.configuration.albumAction,
+                    clockShortcut: entry.configuration.albumClockAction,
+                    weatherShortcut: entry.configuration.albumWeatherAction)
             case .animated:
                 ClearSmall21View(date: entry.date, page: entry.smallPage, weather: entry.glass.current,
                     todayLow: entry.todayLow, battery: entry.battery, activity: entry.activity,
@@ -577,7 +583,9 @@ struct ClearWidget: Widget {
 struct AlbumWidgetConfiguration: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Álbum"
     @Parameter(title: "Álbum de Fotos") var album: AlbumEntity?
-    @Parameter(title: "Acción al tocar") var albumAction: SystemShortcut?
+    @Parameter(title: "Abrir Fotos") var albumAction: SystemShortcut?
+    @Parameter(title: "Abrir Reloj") var albumClockAction: SystemShortcut?
+    @Parameter(title: "Abrir Clima") var albumWeatherAction: SystemShortcut?
     @Parameter(title: "Rotación de fotos", default: .halfHour) var albumRotation: AlbumRotation
     @Parameter(title: "Opacidad de foto", default: .ninetyFive) var albumOpacity: AlbumOpacity
     @Parameter(title: "Orden de fotos", default: .shuffled) var albumOrder: AlbumOrder
@@ -588,6 +596,8 @@ struct AlbumWidgetConfiguration: WidgetConfigurationIntent {
             \.$albumOpacity
             \.$albumOrder
             \.$albumAction
+                        \.$albumClockAction
+                        \.$albumWeatherAction
         }
     }
     init() {}
@@ -596,6 +606,8 @@ struct AlbumWidgetConfiguration: WidgetConfigurationIntent {
         c.design = .album
         c.album = album
         c.albumAction = albumAction
+        c.albumClockAction = albumClockAction
+        c.albumWeatherAction = albumWeatherAction
         c.albumRotation = albumRotation
         c.albumOpacity = albumOpacity
         c.albumOrder = albumOrder
@@ -621,7 +633,9 @@ private struct DedicatedAlbumWidget: Widget {
         AppIntentConfiguration(kind: "ClearWidgetAlbum", intent: AlbumWidgetConfiguration.self, provider: DedicatedAlbumProvider()) { entry in
             AlbumSmallView(photo: entry.albumPhoto, albumSelected: entry.configuration.album != nil,
                            weather: entry.glass.current, appearance: .clear,
-                           shortcut: entry.configuration.albumAction)
+                           shortcut: entry.configuration.albumAction,
+                    clockShortcut: entry.configuration.albumClockAction,
+                    weatherShortcut: entry.configuration.albumWeatherAction)
         }
         .configurationDisplayName("Álbum transparente")
         .description("Fotos, reloj y clima. Fondo transparente solicitado de forma independiente.")
