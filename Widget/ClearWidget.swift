@@ -688,6 +688,78 @@ private struct DedicatedAlbumWidget: Widget {
     }
 }
 
+// Separate album kind: iOS owns the outer material; shared artwork draws only the inner ring.
+struct AlbumGlassConfiguration: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Álbum Liquid Glass"
+    @Parameter(title: "Álbum de Fotos") var album: AlbumEntity?
+    @Parameter(title: "Abrir Fotos") var albumAction: SystemShortcut?
+    @Parameter(title: "Abrir Reloj") var albumClockAction: SystemShortcut?
+    @Parameter(title: "Abrir Clima") var albumWeatherAction: SystemShortcut?
+    @Parameter(title: "Rotación de fotos", default: .halfHour) var albumRotation: AlbumRotation
+    @Parameter(title: "Opacidad de foto", default: .ninetyFive) var albumOpacity: AlbumOpacity
+    @Parameter(title: "Opacidad del borde interior", default: .full) var albumInnerOpacity: AlbumOpacity
+    @Parameter(title: "Orden de fotos", default: .shuffled) var albumOrder: AlbumOrder
+    static var parameterSummary: some ParameterSummary {
+        Summary {
+            \.$album
+            \.$albumRotation
+            \.$albumOpacity
+            \.$albumInnerOpacity
+            \.$albumOrder
+            \.$albumAction
+                        \.$albumClockAction
+                        \.$albumWeatherAction
+        }
+    }
+    init() {}
+    fileprivate func asClearConfiguration() -> ClearConfiguration {
+        var c = ClearConfiguration()
+        c.design = .album
+        c.album = album
+        c.albumAction = albumAction
+        c.albumClockAction = albumClockAction
+        c.albumWeatherAction = albumWeatherAction
+        c.albumRotation = albumRotation
+        c.albumOpacity = albumOpacity
+        c.albumOuterOpacity = .zero
+        c.albumInnerOpacity = albumInnerOpacity
+        c.albumOrder = albumOrder
+        return c
+    }
+}
+
+private struct AlbumGlassProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> Entry {
+        Entry(date: Date(), page: .home, weather: .empty, glass: .empty,
+              configuration: AlbumGlassConfiguration().asClearConfiguration())
+    }
+    func snapshot(for configuration: AlbumGlassConfiguration, in context: Context) async -> Entry {
+        await Provider().snapshot(for: configuration.asClearConfiguration(), in: context)
+    }
+    func timeline(for configuration: AlbumGlassConfiguration, in context: Context) async -> Timeline<Entry> {
+        await Provider().timeline(for: configuration.asClearConfiguration(), in: context)
+    }
+}
+
+private struct AlbumGlassWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "ClearWidgetAlbumGlass", intent: AlbumGlassConfiguration.self, provider: AlbumGlassProvider()) { entry in
+            AlbumSmallView(photo: entry.albumPhoto, albumSelected: entry.configuration.album != nil,
+                           weather: entry.glass.current, appearance: .liquidGlass,
+                           shortcut: entry.configuration.albumAction,
+                    clockShortcut: entry.configuration.albumClockAction,
+                    weatherShortcut: entry.configuration.albumWeatherAction,
+                    outerOpacity: 0,
+                    innerOpacity: entry.configuration.albumInnerOpacity.fraction)
+        }
+        .configurationDisplayName("Álbum Liquid Glass")
+        .description("Fotos, reloj y clima. Material de fondo nativo de iOS, sin marco exterior dibujado.")
+        .supportedFamilies([.systemSmall])
+        .contentMarginsDisabled()
+        .containerBackgroundRemovable(true)
+    }
+}
+
 // Opt-in variant: same layouts, intents and data; fixed transparent descriptor
 // as in the dedicated album. Existing placed widgets keep their preferences.
 private struct NativeClearWidget: Widget {
@@ -714,6 +786,7 @@ struct ClearWidgetBundle: WidgetBundle {
     var body: some Widget {
         ClearWidget()
         DedicatedAlbumWidget()
+        AlbumGlassWidget()
         NativeClearWidget()
     }
 }
