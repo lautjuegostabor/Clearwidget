@@ -25,7 +25,7 @@ struct AlbumPermissionPanel: View {
                         status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
                     }
                     WidgetCenter.shared.invalidateConfigurationRecommendations()
-                    WidgetCenter.shared.reloadTimelines(ofKind: "ClearWidget")
+                    WidgetCenter.shared.reloadAllTimelines()
                 }
             }
         }
