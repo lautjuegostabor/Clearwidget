@@ -141,7 +141,11 @@ int main(void){@autoreleasepool{
     CWTestDescriptor *album=descriptor(CWTestDescriptor.class,@"ClearWidgetAlbum");
     CWTestDescriptor *native=descriptor(CWTestDescriptor.class,@"ClearWidgetNative");
     CWTestDescriptor *glassAlbum=descriptor(CWTestDescriptor.class,@"ClearWidgetAlbumGlass");
-    CWTestResult *mixed=result(@[own,album,native,other,glassAlbum],@[control]);
+    CWTestDescriptor *oval=descriptor(CWTestDescriptor.class,@"ClearWidgetAlbumGlassOval");
+    CWTestDescriptor *m04clear=descriptor(CWTestDescriptor.class,@"ClearWidgetMedium04Clear");
+    CWTestDescriptor *m04glass=descriptor(CWTestDescriptor.class,@"ClearWidgetMedium04Glass");
+    CWTestDescriptor *m04blur=descriptor(CWTestDescriptor.class,@"ClearWidgetMedium04Blur");
+    CWTestResult *mixed=result(@[own,album,native,other,glassAlbum,oval,m04clear,m04glass,m04blur],@[control]);
     for (NSInteger mode=0;mode<=3;mode++) {
         CWTestResult *styled=CWTestPatchMode(mixed,CWTestResult.class,CWTestDescriptor.class,CWTestControl.class,mode);
         CWTestDescriptor *old=styled.widgetDescriptors[0];
@@ -153,6 +157,11 @@ int main(void){@autoreleasepool{
         check(!((CWTestDescriptor *)styled.widgetDescriptors[3]).transparent,@"foreign unchanged");
         CWTestDescriptor *ga=styled.widgetDescriptors[4];
         check(ga.transparent && ga.backgroundRemovable && ga.supportsVibrantContent && ga.preferredBackgroundStyle==2,@"glass album uses native material regardless of global selection");
+        for (NSUInteger i=5;i<9;i++) {
+            CWTestDescriptor *candidate=styled.widgetDescriptors[i];
+            check(candidate.transparent && candidate.backgroundRemovable && candidate.preferredBackgroundStyle==(i==6?1:2),@"new kind uses its fixed material");
+            check(!((CWTestDescriptor *)mixed.widgetDescriptors[i]).transparent,@"new input descriptors unchanged");
+        }
         check(!album.transparent && !native.transparent && !glassAlbum.transparent,@"original descriptors not mutated");
     }
     CWTestResult *clear=CWTestPatchMode(original,CWTestResult.class,CWTestDescriptor.class,CWTestControl.class,1);
