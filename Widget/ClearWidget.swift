@@ -89,6 +89,7 @@ struct ClearConfiguration: WidgetConfigurationIntent {
     @Parameter(title: "Abrir Calendario") var calendar: SystemShortcut?
     @Parameter(title: "Diseño", default: .glass) var design: SmallDesign
     @Parameter(title: "Álbum de Fotos") var album: AlbumEntity?
+    @Parameter(title: "Acción al tocar Álbum") var albumAction: SystemShortcut?
     @Parameter(title: "Rotación de fotos", default: .halfHour) var albumRotation: AlbumRotation
     @Parameter(title: "Opacidad de foto", default: .ninetyFive) var albumOpacity: AlbumOpacity
     @Parameter(title: "Orden de fotos", default: .shuffled) var albumOrder: AlbumOrder
@@ -114,6 +115,7 @@ struct ClearConfiguration: WidgetConfigurationIntent {
                         \.$albumRotation
                         \.$albumOpacity
                         \.$albumOrder
+                        \.$albumAction
                     }
                 } otherwise: {
                     Summary {
@@ -187,7 +189,7 @@ private struct Provider: AppIntentTimelineProvider {
         let now = Date()
         var result = entry(at: now, configuration: configuration, family: context.family, cache: ForecastDisk.cached(at: now), battery: battery)
         if context.family == .systemSmall && configuration.design == .album && !context.isPreview {
-            result.albumPhoto = await AlbumPhotoSource.image(album: configuration.album, date: now, rotation: configuration.albumRotation, order: configuration.albumOrder)
+            result.albumPhoto = AlbumPhotoAlpha.apply(await AlbumPhotoSource.image(album: configuration.album, date: now, rotation: configuration.albumRotation, order: configuration.albumOrder), opacity: configuration.albumOpacity.fraction)
         }
         return result
     }
@@ -218,7 +220,7 @@ private struct Provider: AppIntentTimelineProvider {
         var entries: [Entry] = []
         var deadline = next
         if context.family == .systemSmall && configuration.design == .album && !context.isPreview {
-            currentEntry.albumPhoto = await AlbumPhotoSource.image(album: configuration.album, date: date, rotation: configuration.albumRotation, order: configuration.albumOrder)
+            currentEntry.albumPhoto = AlbumPhotoAlpha.apply(await AlbumPhotoSource.image(album: configuration.album, date: date, rotation: configuration.albumRotation, order: configuration.albumOrder), opacity: configuration.albumOpacity.fraction)
             entries.append(currentEntry)
             var boundary = AlbumSchedule.nextDate(date, seconds: configuration.albumRotation.seconds)
             // A short precomputed timeline rotates even when the host app is closed.
@@ -228,7 +230,7 @@ private struct Provider: AppIntentTimelineProvider {
                 for _ in 0..<2 {
                     if boundary >= next { break }
                     var future = entry(at: boundary, configuration: configuration, family: context.family, cache: cache)
-                    let loaded = await AlbumPhotoSource.image(album: configuration.album, date: boundary, rotation: configuration.albumRotation, order: configuration.albumOrder)
+                    let loaded = AlbumPhotoAlpha.apply(await AlbumPhotoSource.image(album: configuration.album, date: boundary, rotation: configuration.albumRotation, order: configuration.albumOrder), opacity: configuration.albumOpacity.fraction)
                     future.albumPhoto = loaded ?? previous
                     previous = future.albumPhoto
                     entries.append(future)
@@ -541,8 +543,8 @@ private struct FamilyRoot: View {
                 ClearSmallView(date: entry.date, forecast: entry.glass, shortcut: entry.configuration.home)
             case .album:
                 AlbumSmallView(photo: entry.albumPhoto, albumSelected: entry.configuration.album != nil,
-                    opacity: entry.configuration.albumOpacity.fraction, weather: entry.glass.current,
-                    appearance: entry.appearance)
+                    weather: entry.glass.current, appearance: entry.appearance,
+                    shortcut: entry.configuration.albumAction)
             case .animated:
                 ClearSmall21View(date: entry.date, page: entry.smallPage, weather: entry.glass.current,
                     todayLow: entry.todayLow, battery: entry.battery, activity: entry.activity,
