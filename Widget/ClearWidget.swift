@@ -163,8 +163,16 @@ private struct Entry: TimelineEntry {
     var displayedWeatherFetchedAt: Date? = nil
     var appearanceRecord: AppearanceRecord? = nil
     var albumPhoto: UIImage? = nil
-    var forceNativeClear = false
-    var appearance: WidgetAppearance { forceNativeClear ? .clear : (appearanceRecord?.selection ?? .system) }
+    var nativeClearDefault = false
+    var appearance: WidgetAppearance {
+        let selected = appearanceRecord?.selection ?? .system
+        return nativeClearDefault && selected == .system ? .clear : selected
+    }
+    func withNativeClearDefault() -> Entry {
+        var copy = self
+        copy.nativeClearDefault = true
+        return copy
+    }
 }
 
 private struct Provider: AppIntentTimelineProvider {
@@ -613,8 +621,8 @@ struct ClearWidget: Widget {
 
 
 // Dedicated album configuration: other widgets retain their original identifiers,
-// timeline provider and appearance settings. The dedicated kind requests the
-// existing transparent descriptor without the shared SwiftUI glass overlay.
+// timeline provider and appearance settings. The dedicated kind defaults to
+// the clear descriptor, but honors explicit existing appearance selections.
 struct AlbumWidgetConfiguration: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Álbum"
     @Parameter(title: "Álbum de Fotos") var album: AlbumEntity?
@@ -672,13 +680,7 @@ private struct DedicatedAlbumProvider: AppIntentTimelineProvider {
 private struct DedicatedAlbumWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "ClearWidgetAlbum", intent: AlbumWidgetConfiguration.self, provider: DedicatedAlbumProvider()) { entry in
-            AlbumSmallView(photo: entry.albumPhoto, albumSelected: entry.configuration.album != nil,
-                           weather: entry.glass.current, appearance: .clear,
-                           shortcut: entry.configuration.albumAction,
-                    clockShortcut: entry.configuration.albumClockAction,
-                    weatherShortcut: entry.configuration.albumWeatherAction,
-                    outerOpacity: entry.configuration.albumOuterOpacity.fraction,
-                    innerOpacity: entry.configuration.albumInnerOpacity.fraction)
+            FamilyRoot(entry: entry.withNativeClearDefault())
         }
         .configurationDisplayName("Álbum transparente")
         .description("Fotos, reloj y clima. Fondo transparente solicitado de forma independiente.")
@@ -688,23 +690,18 @@ private struct DedicatedAlbumWidget: Widget {
     }
 }
 
-// Opt-in variant: same layouts, intents and data; fixed transparent descriptor
-// as in the dedicated album. Existing placed widgets keep their preferences.
+// Opt-in variant: same layouts, intents and data; transparent default as in
+// the dedicated album. Explicit appearance selections remain available.
 private struct NativeClearWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "ClearWidgetNative", intent: ClearConfiguration.self, provider: Provider()) { entry in
-            FamilyRoot(entry: nativeEntry(entry))
+            FamilyRoot(entry: entry.withNativeClearDefault())
         }
         .configurationDisplayName("ClearWidget transparente")
         .description("Los mismos diseños Small y Medium con la transparencia nativa de Álbum.")
         .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()
         .containerBackgroundRemovable(true)
-    }
-    private func nativeEntry(_ entry: Entry) -> Entry {
-        var copy = entry
-        copy.forceNativeClear = true
-        return copy
     }
 }
 
