@@ -2,7 +2,7 @@ name: Build ClearWidget IPA
 on:
   workflow_dispatch:
   push:
-    branches: [main, v0.5-integration, v0.5.2-integration, v0.5.3-integration, v0.5.4-integration, v0.5.5-integration, v0.5.6-integration, v0.5.7-integration, v0.5.8-integration, v0.5.9-shortcuts, v0.5.10-native-weather, v0.5.11-weather-setup, v0.5.12-clipboard, v0.5.13-apple-text, v0.5.14-controls, v0.5.15-clearsign, v0.5.16-auth-controls, v0.5.17-baristore-auth, v0.5.18-native-glass, v0.5.19-appearance, v0.5.20-controls-fix, v0.5.21-notify-bridge, v0.5.22-native-diagnostics, v0.5.30-album-glass]
+    branches: [main, v0.5-integration, v0.5.2-integration, v0.5.3-integration, v0.5.4-integration, v0.5.5-integration, v0.5.6-integration, v0.5.7-integration, v0.5.8-integration, v0.5.9-shortcuts, v0.5.10-native-weather, v0.5.11-weather-setup, v0.5.12-clipboard, v0.5.13-apple-text, v0.5.14-controls, v0.5.15-clearsign, v0.5.16-auth-controls, v0.5.17-baristore-auth, v0.5.18-native-glass, v0.5.19-appearance, v0.5.20-controls-fix, v0.5.21-notify-bridge, v0.5.22-native-diagnostics, v0.5.31-medium04]
 permissions:
   contents: read
   actions: read
@@ -117,9 +117,23 @@ jobs:
           assert '26.0/255, green: 27.0/255, blue: 33.0/255' in source
           assert '.clipShape(photoPath)' in source
           assert widget.count('outerOpacity: entry.configuration.albumOuterOpacity.fraction') == 2
-          assert widget.count('innerOpacity: entry.configuration.albumInnerOpacity.fraction') == 3
+          assert widget.count('innerOpacity: entry.configuration.albumInnerOpacity.fraction') == 4
           assert 'NativeClearWidget()' in widget
           assert 'AlbumGlassWidget()' in widget
+          assert 'AlbumGlassOvalWidget()' in widget
+          assert 'clockOval: true' in widget
+          assert 'AlbumTypography.font(28*s)' in source
+          assert 'if clockOval {' in source
+          medium04=Path('Widget/Medium04Widget.swift').read_text()
+          for variant in ('Clear','Glass','Blur'):
+              assert f'Medium04{variant}Widget()' in widget
+              assert f'kind: "ClearWidgetMedium04{variant}"' in medium04
+          for parameter in ('backgroundOpacity','imageOpacity','buttonOpacity'):
+              assert f'var {parameter}: AlbumOpacity' in medium04
+          assert 'fraction: c.buttonOpacity.fraction' in medium04
+          assert medium04.count('fraction: c.imageOpacity.fraction') == 2
+          assert '.fill(.ultraThinMaterial)' in medium04
+          assert 'ForecastDisk.cached(at: now)' in medium04
           assert 'kind: "ClearWidgetAlbumGlass"' in widget
           assert 'if outer > 0 {' in source
           glassConfig=widget.split('struct AlbumGlassConfiguration: WidgetConfigurationIntent',1)[1].split('private struct AlbumGlassProvider',1)[0]
@@ -145,8 +159,8 @@ jobs:
           assert 'action(clockShortcut, label: "Abrir Reloj")' in source
           assert 'action(weatherShortcut, label: "Abrir Clima")' in source
           assert 'clock.fill' not in source
-          assert widget.count('clockShortcut: entry.configuration.albumClockAction') == 3
-          assert widget.count('weatherShortcut: entry.configuration.albumWeatherAction') == 3
+          assert widget.count('clockShortcut: entry.configuration.albumClockAction') == 4
+          assert widget.count('weatherShortcut: entry.configuration.albumWeatherAction') == 4
           assert '174*s' in source and '86*s' in source
           assert 174 + 86 == 260 and 112 + 54 + 94 == 260
           assert 'Button(intent: StayOnGlassSmall())' in source
@@ -154,7 +168,7 @@ jobs:
           assert all(f'= "{v} %"' in config or f': "{v} %"' in config for v in range(0,101,5))
           print('Alpha, action and opacity integration verified in source')
           PY
-          xcrun swiftc -frontend -parse Widget/AlbumConfiguration.swift Widget/AlbumSmallView.swift App/AlbumPermissionPanel.swift Widget/ClearWidget.swift
+          xcrun swiftc -frontend -parse Widget/AlbumConfiguration.swift Widget/AlbumSmallView.swift App/AlbumPermissionPanel.swift Widget/ClearWidget.swift Widget/Medium04Widget.swift
       - name: Test weather shortcut clipboard recipe
         run: |
           set -euo pipefail
@@ -234,6 +248,7 @@ jobs:
           ext="$app/PlugIns/ClearWidgetExtension.appex"
           test -f "$app/ClearWidget"
           test -f "$ext/ClearWidgetExtension"
+          python3 Tools/fetch_medium04.py "$ext"
           cp /tmp/clearwidget-original-Assets.car "$ext/Assets.car"
           cmp /tmp/clearwidget-original-Assets.car "$ext/Assets.car"
           test "$(shasum -a 256 "$ext/Assets.car" | cut -d' ' -f1)" = f8b9aa563c7565e16d4a65201c5aeff314d5099b4581551bf038b322d282a2e2
@@ -243,8 +258,8 @@ jobs:
           for path, bundle in zip(sys.argv[1:], ["com.clearwidget.app", "com.clearwidget.app.widget"]):
               p = plistlib.loads((pathlib.Path(path) / "Info.plist").read_bytes())
               assert p["CFBundleIdentifier"] == bundle, p
-              assert p["CFBundleShortVersionString"] == "0.5.30", p
-              assert p["CFBundleVersion"] == "36", p
+              assert p["CFBundleShortVersionString"] == "0.5.31", p
+              assert p["CFBundleVersion"] == "37", p
               assert p["CFBundleDisplayName"] == chr(0x2800), p
               assert p["NSPhotoLibraryUsageDescription"], p
           widget = plistlib.loads((pathlib.Path(sys.argv[2]) / "Info.plist").read_bytes())
@@ -266,16 +281,16 @@ jobs:
           python3 Tools/check_shortcut_metadata.py "$app" "$ext"
           mkdir -p Payload
           cp -R "$app" Payload/
-          zip -qry ClearWidget-v0.5.30.ipa Payload
-          unzip -t ClearWidget-v0.5.30.ipa
+          zip -qry ClearWidget-v0.5.31.ipa Payload
+          unzip -t ClearWidget-v0.5.31.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: ClearWidget-v0.5.30
-          path: ClearWidget-v0.5.30.ipa
+          name: ClearWidget-v0.5.31
+          path: ClearWidget-v0.5.31.ipa
           if-no-files-found: error
 
   recovery:
-    if: github.ref_name != 'v0.5.9-shortcuts' && github.ref_name != 'v0.5.10-native-weather' && github.ref_name != 'v0.5.11-weather-setup' && github.ref_name != 'v0.5.12-clipboard' && github.ref_name != 'v0.5.13-apple-text' && github.ref_name != 'v0.5.14-controls' && github.ref_name != 'v0.5.15-clearsign' && github.ref_name != 'v0.5.16-auth-controls' && github.ref_name != 'v0.5.17-baristore-auth' && github.ref_name != 'v0.5.18-native-glass' && github.ref_name != 'v0.5.19-appearance' && github.ref_name != 'v0.5.20-controls-fix' && github.ref_name != 'v0.5.21-notify-bridge' && github.ref_name != 'v0.5.22-native-diagnostics' && github.ref_name != 'v0.5.30-album-glass'
+    if: github.ref_name != 'v0.5.9-shortcuts' && github.ref_name != 'v0.5.10-native-weather' && github.ref_name != 'v0.5.11-weather-setup' && github.ref_name != 'v0.5.12-clipboard' && github.ref_name != 'v0.5.13-apple-text' && github.ref_name != 'v0.5.14-controls' && github.ref_name != 'v0.5.15-clearsign' && github.ref_name != 'v0.5.16-auth-controls' && github.ref_name != 'v0.5.17-baristore-auth' && github.ref_name != 'v0.5.18-native-glass' && github.ref_name != 'v0.5.19-appearance' && github.ref_name != 'v0.5.20-controls-fix' && github.ref_name != 'v0.5.21-notify-bridge' && github.ref_name != 'v0.5.22-native-diagnostics' && github.ref_name != 'v0.5.31-medium04'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
