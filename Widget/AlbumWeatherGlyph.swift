@@ -10,20 +10,21 @@ enum AlbumWeatherGlyph {
             if has("hail","granizo") { return "blowing-snow" }
             if has("strongstorm","severethunder","tormentafuerte","tormentassever","tormentaintensa","tormentasfuertes") { return "rainfall" }
             if has("isolatedthunder","scatteredthunder","tormentasaislad","tormentaaislad","tormentasdispers","tormentadispers") { return "wet" }
-            if has("thunder","torment","electrica") { return "cloud-lightning" }
             if has("sunshower","sunrain","lluviaconsol","chubascoscons","chubascoconsol") { return "rain-cloud" }
             if has("heavyrain","lluviaintens","lluviafuerte","lluviasintens","lluviasfuertes","torrential","torrencial") { return "rainfall" }
             if has("freezingdrizzle","lloviznahelada","lloviznacongel","drizzle","llovizna") { return "moderate-rain" }
             if has("freezingrain","lluviahelada","lluviacongel") { return "rainfall" }
-            if has("blizzard","blowingsnow","ventisca","nievellevad","nievesoplada") { return "blowing-snow" }
+            if has("blizzard","blowingsnow","ventisca","nievellevad","nievesoplada","nievelevantada") { return "blowing-snow" }
             if has("sleet","wintrymix","aguanieve","mezclainvernal") { return "blowing-snow" }
             if has("snow","flurries","nieve","nevada","frioextremo","friointenso","frigid") { return "snow-storm" }
+            if has("thunder","tormenta","electrica") { return "cloud-lightning" }
             if has("rain","lluv","shower","chubasc","chaparr") { return "heavy-rain" }
             if has("fog","haze","mist","smok","niebla","neblina","bruma","humo","calima") { return "fog" }
             if has("breezy","brisa","wind","viento","ventoso") { return day ? "windy-weather" : "night-wind" }
             if has("partlycloud","partiallycloud","parcial") { return day ? "cloud" : "night" }
             if has("mayormentenubl","mostlycloud","mostlyovercast") { return day ? "clouds" : "night" }
-            if has("mostlyclear","mostlysunny","mayormentedespej","mayormentesolead","clear","sunny","despejad","solead","hot","calor") { return day ? "sun" : "moon-and-stars" }
+            if has("hot","calor") { return "sun" }
+            if has("mostlyclear","mostlysunny","mayormentedespej","mayormentesolead","clear","sunny","despejad","solead") { return day ? "sun" : "moon-and-stars" }
             if has("cloud","overcast","nublad","nubos","cubierto") { return "clouds" }
         }
         guard let code else { return nil }
