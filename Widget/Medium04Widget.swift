@@ -145,24 +145,26 @@ private struct Medium04View: View {
 
     var body: some View {
         GeometryReader { g in
-            let x = g.size.width / 1600
-            let y = g.size.height / 1600
+            let x = g.size.width / Medium04Geometry.canvas
+            let y = g.size.height / Medium04Geometry.canvas
             let c = entry.configuration
             let calendar = Calendar.autoupdatingCurrent
             let minute = calendar.component(.hour, from: entry.date) * 60
                        + calendar.component(.minute, from: entry.date)
-            let progress = Double(minute) / 1439
-            let indicatorLeft = CGFloat(40 + 1300 * progress)
-            // Exact keyframes in both PNG and clock text layers.
             // Fill's right edge coincides with center of indicator.
-            let indicatorCenter = indicatorLeft + 110
-            let fillWidth = CGFloat(150 + 1300 * progress)
+            let indicatorCenter = Medium04Geometry.indicatorCenter(minute: minute)
+            let fillWidth = Medium04Geometry.fillWidth(minute: minute)
+            let artwork = Medium04Geometry.artwork
+            let hello = Medium04Geometry.hello
+            let day = Medium04Geometry.day
+            let month = Medium04Geometry.month
+            let weather = Medium04Geometry.weather
             ZStack(alignment: .topLeading) {
                 // Source artwork (layer 31), width 1600, height 1300, y 140.
                 // Preserve the PNG's native aspect ratio and source layer alpha.
                 Medium04Raster(name: "Artwork", fraction: 0.20 * c.imageOpacity.fraction)
-                    .frame(width: 1600*x, height: 1300*y)
-                    .position(x: 800*x, y: 790*y)
+                    .frame(width: artwork.width*x, height: artwork.height*y)
+                    .position(x: artwork.midX*x, y: artwork.midY*y)
                     .allowsHitTesting(false)
 
                 // Fill (layer 33): original keyframes 150...1450.
@@ -179,41 +181,41 @@ private struct Medium04View: View {
                 // Original layers 27/30/29. No nested coordinates and no
                 // variable-width live text left-aligning within the capsule.
                 Medium04Raster(name: "Indicator", fraction: c.buttonOpacity.fraction)
-                    .frame(width: 220*x, height: 1600*y)
+                    .frame(width: Medium04Geometry.indicatorWidth*x, height: Medium04Geometry.canvas*y)
                     .position(x: indicatorCenter*x, y: 800*y)
                     .allowsHitTesting(false)
                 clockText(dateString("HH"), x: x, y: y)
-                    .position(x: indicatorCenter*x, y: 740*y)
+                    .position(x: indicatorCenter*x, y: (Medium04Geometry.hourY + Medium04Geometry.digitHeight/2)*y)
                     .allowsHitTesting(false)
                 clockText(dateString("mm"), x: x, y: y)
-                    .position(x: indicatorCenter*x, y: 866*y)
+                    .position(x: indicatorCenter*x, y: (Medium04Geometry.minuteY + Medium04Geometry.digitHeight/2)*y)
                     .allowsHitTesting(false)
                 action(c.home, label: "Hora") {
-                    Color.clear.frame(width: 220*x, height: 1600*y)
+                    Color.clear.frame(width: Medium04Geometry.indicatorWidth*x, height: Medium04Geometry.canvas*y)
                 }
                 .position(x: indicatorCenter*x, y: 800*y)
 
                 // Source Info group: all four rects in root coordinates.
                 action(c.home, label: "Inicio") {
                     Medium04Raster(name: "Info", fraction: c.imageOpacity.fraction)
-                        .frame(width: 316*x, height: 260*y)
+                        .frame(width: hello.width*x, height: hello.height*y)
                 }
-                .position(x: 261*x, y: 316*y)
+                .position(x: hello.midX*x, y: hello.midY*y)
 
                 action(c.calendar, label: "Calendario") {
                     infoText(dateString("dd EEEE"), x: x, y: y, alignment: .trailing)
                 }
-                .position(x: 1220*x, y: 270*y)
+                .position(x: day.midX*x, y: day.midY*y)
 
                 action(c.weather, label: "Clima") {
                     infoText(weatherLabel, x: x, y: y, alignment: .leading)
                 }
-                .position(x: 378*x, y: 1330*y)
+                .position(x: weather.midX*x, y: weather.midY*y)
 
                 action(c.calendar, label: "Mes actual") {
                     infoText(dateString("MMMM"), x: x, y: y, alignment: .trailing)
                 }
-                .position(x: 1220*x, y: 1330*y)
+                .position(x: month.midX*x, y: month.midY*y)
             }
             .frame(width: g.size.width, height: g.size.height)
         }
@@ -237,7 +239,7 @@ private struct Medium04View: View {
             .lineLimit(1)
             .minimumScaleFactor(0.75)
             .multilineTextAlignment(.center)
-            .frame(width: 220*x, height: 160*y, alignment: .center)
+            .frame(width: Medium04Geometry.indicatorWidth*x, height: Medium04Geometry.digitHeight*y, alignment: .center)
     }
 
     private func infoText(_ text: String, x: CGFloat, y: CGFloat, alignment: Alignment) -> some View {
