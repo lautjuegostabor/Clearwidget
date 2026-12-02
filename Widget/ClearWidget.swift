@@ -220,7 +220,7 @@ private struct Provider: AppIntentTimelineProvider {
         if context.family == .systemSmall && configuration.design == .album && !context.isPreview {
             currentEntry.albumPhoto = await AlbumPhotoSource.image(album: configuration.album, date: date, rotation: configuration.albumRotation, order: configuration.albumOrder)
             entries.append(currentEntry)
-            var boundary = AlbumPhotoSource.nextDate(date, rotation: configuration.albumRotation)
+            var boundary = AlbumSchedule.nextDate(date, seconds: configuration.albumRotation.seconds)
             // A short precomputed timeline rotates even when the host app is closed.
             // Keep at most two additional small images per timeline.
             var previous = currentEntry.albumPhoto
