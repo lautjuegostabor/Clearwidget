@@ -232,7 +232,7 @@ struct SelectWidgetAppearance: AppIntent {
     func perform() async throws -> some IntentResult {
         try AppearancePreference.select(mode)
         WidgetCenter.shared.invalidateConfigurationRecommendations()
-        WidgetCenter.shared.reloadTimelines(ofKind: "ClearWidget")
+        WidgetCenter.shared.reloadAllTimelines()
         return .result()
     }
 }
