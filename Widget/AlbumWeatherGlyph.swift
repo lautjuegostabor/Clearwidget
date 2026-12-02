@@ -12,7 +12,7 @@ enum AlbumWeatherGlyph {
             if has("isolatedthunder","scatteredthunder","tormentasaislad","tormentaaislad","tormentasdispers","tormentadispers") { return "wet" }
             if has("thunder","torment","electrica") { return "cloud-lightning" }
             if has("sunshower","sunrain","lluviaconsol","chubascoscons","chubascoconsol") { return "rain-cloud" }
-            if has("heavyrain","lluviainter","lluviaintens","lluviafuerte","lluviasintens","lluviasfuertes","torrential","torrencial") { return "rainfall" }
+            if has("heavyrain","lluviaintens","lluviafuerte","lluviasintens","lluviasfuertes","torrential","torrencial") { return "rainfall" }
             if has("freezingdrizzle","lloviznahelada","lloviznacongel","drizzle","llovizna") { return "moderate-rain" }
             if has("freezingrain","lluviahelada","lluviacongel") { return "rainfall" }
             if has("blizzard","blowingsnow","ventisca","nievellevad","nievesoplada") { return "blowing-snow" }
@@ -21,14 +21,15 @@ enum AlbumWeatherGlyph {
             if has("rain","lluv","shower","chubasc","chaparr") { return "heavy-rain" }
             if has("fog","haze","mist","smok","niebla","neblina","bruma","humo","calima") { return "fog" }
             if has("breezy","brisa","wind","viento","ventoso") { return day ? "windy-weather" : "night-wind" }
-            if has("partlycloud","partiallycloud","parcial","mayormentenubl","mostlycloud","mostlyovercast") { return day ? "clouds" : "night" }
+            if has("partlycloud","partiallycloud","parcial") { return day ? "cloud" : "night" }
+            if has("mayormentenubl","mostlycloud","mostlyovercast") { return day ? "clouds" : "night" }
             if has("mostlyclear","mostlysunny","mayormentedespej","mayormentesolead","clear","sunny","despejad","solead","hot","calor") { return day ? "sun" : "moon-and-stars" }
             if has("cloud","overcast","nublad","nubos","cubierto") { return "clouds" }
         }
         guard let code else { return nil }
         switch code {
         case 0, 1: return day ? "sun" : "moon-and-stars"
-        case 2: return day ? "clouds" : "night"
+        case 2: return day ? "cloud" : "night"
         case 3: return "clouds"
         case 45, 48: return "fog"
         case 51...57: return "moderate-rain"
