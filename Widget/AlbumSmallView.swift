@@ -109,20 +109,25 @@ private enum AlbumFrameArt {
         let format = UIGraphicsImageRendererFormat()
         format.opaque = false
         format.scale = 3
-        let size = CGSize(width: 240, height: 240)
+        let size = CGSize(width: 260, height: 260)
         return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
             let context = renderer.cgContext
             let bounds = CGRect(origin: .zero, size: size)
-            func ring(inset: CGFloat, width: CGFloat, color: UIColor) {
-                let rect = bounds.insetBy(dx: inset, dy: inset)
-                let path = RoundedRectangle(cornerRadius: 41-inset, style: .continuous).path(in: rect)
-                context.addPath(path.cgPath)
-                context.setStrokeColor(color.cgColor)
-                context.setLineWidth(width)
-                context.strokePath()
-            }
-            ring(inset: 1.5, width: 3, color: UIColor(red: 26.0/255, green: 27.0/255, blue: 32.0/255, alpha: 0.85))
-            ring(inset: 3.75, width: 1.5, color: UIColor(red: 31.0/255, green: 34.0/255, blue: 41.0/255, alpha: 0.85))
+            let photoBounds = bounds.insetBy(dx: 10, dy: 10)
+            let photoPath = RoundedRectangle(cornerRadius: 41, style: .continuous).path(in: photoBounds)
+            // Full square reaches every outer edge. SpringBoard owns the final clipping.
+            // The center is an actual alpha-zero hole, so this ring never darkens the photo.
+            context.addRect(bounds)
+            context.addPath(photoPath.cgPath)
+            context.setFillColor(UIColor(red: 31.0/255, green: 34.0/255, blue: 41.0/255, alpha: 0.90).cgColor)
+            context.drawPath(using: .eoFill)
+            // Opaque charcoal inner ring from the lower swatch of the reference.
+            let innerRect = photoBounds.insetBy(dx: 2.25, dy: 2.25)
+            let innerPath = RoundedRectangle(cornerRadius: 38.75, style: .continuous).path(in: innerRect)
+            context.addPath(innerPath.cgPath)
+            context.setStrokeColor(UIColor(red: 26.0/255, green: 27.0/255, blue: 32.0/255, alpha: 1.0).cgColor)
+            context.setLineWidth(4.5)
+            context.strokePath()
         }
     }()
 }
@@ -187,15 +192,14 @@ struct AlbumSmallView: View {
             }
             .frame(width: side, height: side)
             .clipShape(frame)
-            .overlay {
-                Image(uiImage: AlbumFrameArt.image)
-                    .resizable()
-                    .widgetAccentedRenderingMode(.fullColor)
-                    .frame(width: side, height: side)
-                    .allowsHitTesting(false)
-            }
             .position(x: 130*s, y: 130*s)
             .accessibilityHidden(true)
+            Image(uiImage: AlbumFrameArt.image)
+                .resizable()
+                .widgetAccentedRenderingMode(.fullColor)
+                .frame(width: 260*s, height: 260*s)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
 
             // Four non-overlapping hit rectangles, three actions. The large
             // photo zone and the gap between the labels both open Photos.
@@ -206,17 +210,19 @@ struct AlbumSmallView: View {
                 }
                 HStack(spacing: 0) {
                     action(clockShortcut, label: "Abrir Reloj") {
-                        Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "es_AR")))
-                            .font(AlbumTypography.font(26*s))
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                            .frame(width: 84*s, alignment: .leading)
-                            .shadow(color: .black.opacity(0.85), radius: 1.5*s, x: 0, y: 1*s)
-                            .shadow(color: .black.opacity(0.45), radius: 4*s, x: 0, y: 1*s)
-                            .frame(width: 112*s, height: 86*s, alignment: .bottomTrailing)
-                            .offset(y: -22*s)
-                            .frame(width: 112*s, height: 86*s)
+                        ZStack {
+                            Color.clear
+                            Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "es_AR")))
+                                .font(AlbumTypography.font(30*s))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.75)
+                                .frame(width: 77*s, alignment: .leading)
+                                .shadow(color: .black.opacity(0.85), radius: 1.5*s, x: 0, y: 1*s)
+                                .shadow(color: .black.opacity(0.45), radius: 4*s, x: 0, y: 1*s)
+                                .position(x: 73.5*s, y: 31*s)
+                        }
+                        .frame(width: 112*s, height: 86*s)
                     }
                     action(shortcut, label: "Abrir Fotos") {
                         Color.clear.frame(width: 54*s, height: 86*s)
