@@ -68,7 +68,10 @@ static NSInteger CWDescriptorMode(id obj, Class descriptorClass, Class controlCl
     if (!CWMethodMatches(class_getInstanceMethod(object_getClass(obj),kind),'@',2)) return NO;
     id value = ((id(*)(id,SEL))objc_msgSend)(obj,kind);
     if (![value isKindOfClass:NSString.class]) return CWAppearanceSystem;
-    if ([value isEqualToString:CWAlbumKind] || [value isEqualToString:@"ClearWidgetNative"]) return CWAppearanceClear;
+    if ([value isEqualToString:CWAlbumKind] || [value isEqualToString:@"ClearWidgetNative"]) {
+        // Preserve the verified clear default; never override an explicit Blur/Glass choice.
+        return CWActiveMode(requested) ? requested : CWAppearanceClear;
+    }
     return [value isEqualToString:CWKind] ? requested : CWAppearanceSystem;
 }
 
