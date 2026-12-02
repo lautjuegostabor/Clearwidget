@@ -11,6 +11,7 @@
 #import <stdint.h>
 
 static NSString * const CWKind = @"ClearWidget";
+static NSString * const CWAlbumKind = @"ClearWidgetAlbum";
 // Blur requests the host material (style 2). Glass is a separate native SwiftUI
 // composition probe over the transparent descriptor (style 1). No wallpaper image.
 extern int32_t CWReadAppearance(uint64_t *revision);
@@ -60,13 +61,15 @@ static void CWSetScalar(id object, SEL selector, char encoding, NSInteger value)
     }
 }
 
-static BOOL CWIsOwnDescriptor(id obj, Class descriptorClass, Class controlClass) {
+static NSInteger CWDescriptorMode(id obj, Class descriptorClass, Class controlClass, NSInteger requested) {
     if (!obj || !descriptorClass || ![obj isKindOfClass:descriptorClass]) return NO;
     if (controlClass && [obj isKindOfClass:controlClass]) return NO;
     SEL kind = NSSelectorFromString(@"kind");
     if (!CWMethodMatches(class_getInstanceMethod(object_getClass(obj),kind),'@',2)) return NO;
     id value = ((id(*)(id,SEL))objc_msgSend)(obj,kind);
-    return [value isKindOfClass:NSString.class] && [value isEqualToString:CWKind];
+    if (![value isKindOfClass:NSString.class]) return CWAppearanceSystem;
+    if ([value isEqualToString:CWAlbumKind]) return CWAppearanceClear;
+    return [value isEqualToString:CWKind] ? requested : CWAppearanceSystem;
 }
 
 // Always style an independent copy. Never leave a partially modified original on error.
@@ -116,10 +119,11 @@ static id CWStyledCopy(id descriptor, Class descriptorClass, NSInteger mode) {
     if (!object || self.failed) return object;
     @try {
         if ([self.replacementObjects containsObject:object]) return object;
-        if (!CWIsOwnDescriptor(object,self.descriptorClass,self.controlClass)) return object;
+        NSInteger mode=CWDescriptorMode(object,self.descriptorClass,self.controlClass,self.mode);
+        if (!CWActiveMode(mode)) return object;
         id existing=[self.copies objectForKey:object];
         if (existing) return existing;
-        id copy=CWStyledCopy(object,self.descriptorClass,self.mode);
+        id copy=CWStyledCopy(object,self.descriptorClass,mode);
         if (!copy) {self.failed=YES;return object;}
         [self.copies setObject:copy forKey:object];
         [self.replacementObjects addObject:copy];
@@ -153,8 +157,9 @@ static id CWStyledCopy(id descriptor, Class descriptorClass, NSInteger mode) {
         NSMutableArray *widgets=[NSMutableArray arrayWithCapacity:[object count]];
         for (id descriptor in (NSArray *)object) {
             id next=descriptor;
-            if (CWIsOwnDescriptor(descriptor,self.descriptorClass,self.controlClass)) {
-                next=CWStyledCopy(descriptor,self.descriptorClass,self.mode);
+            NSInteger mode=CWDescriptorMode(descriptor,self.descriptorClass,self.controlClass,self.mode);
+            if (CWActiveMode(mode)) {
+                next=CWStyledCopy(descriptor,self.descriptorClass,mode);
                 if (!next) { self.failed=YES; break; }
                 self.replacements++;
             }
@@ -181,7 +186,7 @@ static id CWDecodeResult(NSData *bytes, Class resultClass) {
 // all fields; replace only matching widget descriptors with independent copies.
 // No file, wallpaper image, network request, entitlement, or background timer.
 static id CWPatchResult(id original, Class resultClass, Class descriptorClass, Class controlClass, NSInteger mode) {
-    if (!CWActiveMode(mode) || !original || !resultClass || !descriptorClass ||
+    if (!original || !resultClass || !descriptorClass ||
         object_getClass(original) != resultClass) return original;
     @try {
         Method encoder=class_getInstanceMethod(resultClass,@selector(encodeWithCoder:));
