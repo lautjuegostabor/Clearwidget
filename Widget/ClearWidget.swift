@@ -760,6 +760,26 @@ private struct AlbumGlassWidget: Widget {
     }
 }
 
+private struct AlbumGlassOvalWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "ClearWidgetAlbumGlassOval", intent: AlbumGlassConfiguration.self, provider: AlbumGlassProvider()) { entry in
+            AlbumSmallView(photo: entry.albumPhoto, albumSelected: entry.configuration.album != nil,
+                           weather: entry.glass.current, appearance: .liquidGlass,
+                           shortcut: entry.configuration.albumAction,
+                    clockShortcut: entry.configuration.albumClockAction,
+                    weatherShortcut: entry.configuration.albumWeatherAction,
+                    outerOpacity: 0,
+                    innerOpacity: entry.configuration.albumInnerOpacity.fraction,
+                    clockOval: true)
+        }
+        .configurationDisplayName("Álbum Liquid Glass · Óvalo")
+        .description("Fotos, reloj en cápsula interior y clima. Material de fondo nativo de iOS.")
+        .supportedFamilies([.systemSmall])
+        .contentMarginsDisabled()
+        .containerBackgroundRemovable(true)
+    }
+}
+
 // Opt-in variant: same layouts, intents and data; fixed transparent descriptor
 // as in the dedicated album. Existing placed widgets keep their preferences.
 private struct NativeClearWidget: Widget {
@@ -787,6 +807,10 @@ struct ClearWidgetBundle: WidgetBundle {
         ClearWidget()
         DedicatedAlbumWidget()
         AlbumGlassWidget()
+        AlbumGlassOvalWidget()
+        Medium04ClearWidget()
+        Medium04GlassWidget()
+        Medium04BlurWidget()
         NativeClearWidget()
     }
 }
