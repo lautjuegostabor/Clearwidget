@@ -7,7 +7,7 @@ struct AlbumPermissionPanel: View {
     @Environment(\.scenePhase) private var scenePhase
     var body: some View {
         Section("Álbum de fotos") {
-            Text("Agregá ClearWidget pequeño. En Editar widget, elegí Álbum y seleccioná el álbum, la rotación, el orden y la opacidad.")
+            Text("Agregá ClearWidget pequeño. En Editar widget, elegí Álbum y seleccioná el álbum, la rotación, el orden, la opacidad y la acción al tocar.")
             Text("Las fotos se leen localmente con PhotoKit. No se suben a servidores de ClearWidget. iOS determina el momento efectivo de la rotación.")
                 .font(.caption)
             if status == .authorized {
