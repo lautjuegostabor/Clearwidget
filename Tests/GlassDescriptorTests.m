@@ -146,8 +146,10 @@ int main(void){@autoreleasepool{
         CWTestDescriptor *old=styled.widgetDescriptors[0];
         CWTestDescriptor *a=styled.widgetDescriptors[1];
         CWTestDescriptor *n=styled.widgetDescriptors[2];
-        check(a.transparent && a.backgroundRemovable && a.preferredBackgroundStyle==1,@"album fixed clear in all modes");
-        check(n.transparent && n.backgroundRemovable && n.preferredBackgroundStyle==1,@"native fixed clear in all modes");
+        NSInteger expectedNative=mode==2?2:1;
+        check(a.transparent && a.backgroundRemovable && a.preferredBackgroundStyle==expectedNative,@"album clear default and explicit appearance");
+        check(n.transparent && n.backgroundRemovable && n.preferredBackgroundStyle==expectedNative,@"native clear default and explicit appearance");
+        check(a.supportsVibrantContent==(mode==2) && n.supportsVibrantContent==(mode==2),@"native kinds preserve blur-only vibrancy");
         check(old.preferredBackgroundStyle==(mode==2?2:(mode==0?0:1)),@"original appearance selection retained");
         check(!((CWTestDescriptor *)styled.widgetDescriptors[3]).transparent,@"foreign unchanged");
         check(!album.transparent && !native.transparent,@"original descriptors not mutated");
