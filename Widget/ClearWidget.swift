@@ -74,10 +74,10 @@ struct StayOnWidget: AppIntent {
 }
 
 enum SmallDesign: String, AppEnum {
-    case glass, clear, animated
+    case glass, clear, animated, album
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Diseño"
     static var caseDisplayRepresentations: [SmallDesign: DisplayRepresentation] = [
-        .glass: "Glass Small 7", .clear: "Clear Small", .animated: "Clear Small 21"
+        .glass: "Glass Small 7", .clear: "Clear Small", .animated: "Clear Small 21", .album: "Álbum"
     ]
 }
 
@@ -88,6 +88,10 @@ struct ClearConfiguration: WidgetConfigurationIntent {
     @Parameter(title: "Abrir Clima") var weather: SystemShortcut?
     @Parameter(title: "Abrir Calendario") var calendar: SystemShortcut?
     @Parameter(title: "Diseño", default: .glass) var design: SmallDesign
+    @Parameter(title: "Álbum de Fotos") var album: AlbumEntity?
+    @Parameter(title: "Rotación de fotos", default: .halfHour) var albumRotation: AlbumRotation
+    @Parameter(title: "Opacidad de foto", default: .ninetyFive) var albumOpacity: AlbumOpacity
+    @Parameter(title: "Orden de fotos", default: .shuffled) var albumOrder: AlbumOrder
     @Parameter(title: "Abrir Actividad") var activityAction: SystemShortcut?
     @Parameter(title: "Fuente de actividad", default: .miFitness) var activityProvider: ActivityProvider
     @Parameter(title: "Otra fuente (nombre exacto)") var customActivitySource: String?
@@ -103,9 +107,19 @@ struct ClearConfiguration: WidgetConfigurationIntent {
                     \.$customActivitySource
                 }
             } otherwise: {
-                Summary {
-                    \.$design
-                    \.$home
+                When(\.$design, .equalTo, .album) {
+                    Summary {
+                        \.$design
+                        \.$album
+                        \.$albumRotation
+                        \.$albumOpacity
+                        \.$albumOrder
+                    }
+                } otherwise: {
+                    Summary {
+                        \.$design
+                        \.$home
+                    }
                 }
             }
         } otherwise: {
@@ -132,6 +146,7 @@ private struct Entry: TimelineEntry {
     var weatherSource: String? = nil
     var displayedWeatherFetchedAt: Date? = nil
     var appearanceRecord: AppearanceRecord? = nil
+    var albumPhoto: UIImage? = nil
     var appearance: WidgetAppearance { appearanceRecord?.selection ?? .system }
 }
 
@@ -142,7 +157,7 @@ private struct Provider: AppIntentTimelineProvider {
         let small = family == .systemSmall
         let animated = small && configuration.design == .animated
         let needsMediumWeather = !small && page == .weather
-        let needsCurrent = small && (configuration.design == .clear || (animated && smallPage == .weather))
+        let needsCurrent = small && (configuration.design == .clear || configuration.design == .album || (animated && smallPage == .weather))
         let glass: GlassForecast
         if small && configuration.design == .glass {
             glass = cache?.glassForecast(at: now) ?? .empty
@@ -170,7 +185,11 @@ private struct Provider: AppIntentTimelineProvider {
     func snapshot(for configuration: ClearConfiguration, in context: Context) async -> Entry {
         let battery = context.family == .systemSmall && configuration.design == .animated && !context.isPreview ? await BatteryReader.level() : nil
         let now = Date()
-        return entry(at: now, configuration: configuration, family: context.family, cache: ForecastDisk.cached(at: now), battery: battery)
+        var result = entry(at: now, configuration: configuration, family: context.family, cache: ForecastDisk.cached(at: now), battery: battery)
+        if context.family == .systemSmall && configuration.design == .album && !context.isPreview {
+            result.albumPhoto = await AlbumPhotoSource.image(album: configuration.album, date: now, rotation: configuration.albumRotation, order: configuration.albumOrder)
+        }
+        return result
     }
     func timeline(for configuration: ClearConfiguration, in context: Context) async -> Timeline<Entry> {
         let started = ProcessInfo.processInfo.systemUptime
@@ -195,7 +214,31 @@ private struct Provider: AppIntentTimelineProvider {
             if tap || appearancePending { battery = BatteryReader.cached(at: date) }
             else { battery = await BatteryReader.level() }
         }
-        let currentEntry = entry(at: date, configuration: configuration, family: context.family, cache: cache, battery: battery)
+        var currentEntry = entry(at: date, configuration: configuration, family: context.family, cache: cache, battery: battery)
+        var entries: [Entry] = []
+        var deadline = next
+        if context.family == .systemSmall && configuration.design == .album && !context.isPreview {
+            currentEntry.albumPhoto = await AlbumPhotoSource.image(album: configuration.album, date: date, rotation: configuration.albumRotation, order: configuration.albumOrder)
+            entries.append(currentEntry)
+            var boundary = AlbumPhotoSource.nextDate(date, rotation: configuration.albumRotation)
+            // A short precomputed timeline rotates even when the host app is closed.
+            // Keep at most two additional small images per timeline.
+            var previous = currentEntry.albumPhoto
+            if configuration.album != nil && AlbumLibrary.authorized {
+                for _ in 0..<2 {
+                    if boundary >= next { break }
+                    var future = entry(at: boundary, configuration: configuration, family: context.family, cache: cache)
+                    let loaded = await AlbumPhotoSource.image(album: configuration.album, date: boundary, rotation: configuration.albumRotation, order: configuration.albumOrder)
+                    future.albumPhoto = loaded ?? previous
+                    previous = future.albumPhoto
+                    entries.append(future)
+                    boundary = boundary.addingTimeInterval(configuration.albumRotation.seconds)
+                }
+            }
+            deadline = min(next, boundary)
+        } else {
+            entries = [currentEntry]
+        }
         if !context.isPreview {
             CWInstallGlassDescriptorHook()
             AppearancePreference.acknowledgeTimeline(currentEntry.appearanceRecord)
@@ -205,7 +248,7 @@ private struct Provider: AppIntentTimelineProvider {
             ShortcutReceipt.confirmTimeline(at: date, weatherSource: currentEntry.weatherSource,
                                             weatherFetchedAt: currentEntry.displayedWeatherFetchedAt, activity: currentEntry.activity)
         }
-        let timeline = Timeline(entries: [currentEntry], policy: .after(next))
+        let timeline = Timeline(entries: entries, policy: .after(deadline))
         if let mark { WidgetInteraction.finish(mark, started: started, ended: ProcessInfo.processInfo.systemUptime) }
         return timeline
     }
@@ -496,6 +539,10 @@ private struct FamilyRoot: View {
                 GlassSmallView(forecast: entry.glass, shortcut: entry.configuration.home, appearance: entry.appearance)
             case .clear:
                 ClearSmallView(date: entry.date, forecast: entry.glass, shortcut: entry.configuration.home)
+            case .album:
+                AlbumSmallView(photo: entry.albumPhoto, albumSelected: entry.configuration.album != nil,
+                    opacity: entry.configuration.albumOpacity.fraction, weather: entry.glass.current,
+                    appearance: entry.appearance)
             case .animated:
                 ClearSmall21View(date: entry.date, page: entry.smallPage, weather: entry.glass.current,
                     todayLow: entry.todayLow, battery: entry.battery, activity: entry.activity,
@@ -515,7 +562,7 @@ struct ClearWidget: Widget {
             FamilyRoot(entry: entry)
         }
         .configurationDisplayName("ClearWidget")
-        .description("Tres diseños pequeños configurables y Clear Medium.")
+        .description("Cuatro diseños pequeños configurables, incluido Álbum, y Clear Medium.")
         .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()
         .containerBackgroundRemovable(true)
