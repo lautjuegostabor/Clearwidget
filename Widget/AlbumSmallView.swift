@@ -105,6 +105,22 @@ enum AlbumPhotoAlpha {
 // Rasterize only the decorative ring, never the photo or its alpha.
 // Full-color image rendering preserves the chosen dark colors in accented mode.
 private enum AlbumFrameArt {
+    static let clockCapsule: UIImage = {
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = false
+        format.scale = 3
+        format.preferredRange = .standard
+        let size = CGSize(width: 94, height: 44)
+        return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
+            let path = UIBezierPath(roundedRect: CGRect(x: 1.5, y: 1.5, width: 91, height: 41), cornerRadius: 20.5)
+            UIColor(red: 26.0/255, green: 27.0/255, blue: 33.0/255, alpha: 0.85).setFill()
+            path.fill()
+            UIColor(red: 30.0/255, green: 34.0/255, blue: 42.0/255, alpha: 1).setStroke()
+            path.lineWidth = 3
+            path.stroke()
+        }
+    }()
+
     // Separate, non-overlapping RGBA bands. Use the same native concentric
     // shape paths for the photo and both rings, not guessed corner radii.
     static func image(outer: Double, inner: Double, photoPath: Path, innerPath: Path,
@@ -144,6 +160,7 @@ struct AlbumSmallView: View {
     let weatherShortcut: SystemShortcut?
     let outerOpacity: Double
     let innerOpacity: Double
+    var clockOval = false
 
     var body: some View {
         GeometryReader { g in
@@ -242,15 +259,32 @@ struct AlbumSmallView: View {
                     action(clockShortcut, label: "Abrir Reloj") {
                         ZStack {
                             Color.clear
-                            Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "es_AR")))
-                                .font(AlbumTypography.font(30*s))
-                                .foregroundStyle(.white)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                                .frame(width: 77*s, alignment: .leading)
-                                .shadow(color: .black.opacity(0.85), radius: 1.5*s, x: 0, y: 1*s)
-                                .shadow(color: .black.opacity(0.45), radius: 4*s, x: 0, y: 1*s)
-                                .position(x: 71.5*s, y: 31*s)
+                            if clockOval {
+                                ZStack {
+                                    Image(uiImage: AlbumFrameArt.clockCapsule)
+                                        .resizable()
+                                        .widgetAccentedRenderingMode(.fullColor)
+                                        .frame(width: 94*s, height: 44*s)
+                                        .accessibilityHidden(true)
+                                    Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "es_AR")))
+                                        .font(AlbumTypography.font(28*s))
+                                        .foregroundStyle(.white)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.85)
+                                        .frame(width: 78*s)
+                                }
+                                .position(x: 65*s, y: 31*s)
+                            } else {
+                                Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "es_AR")))
+                                    .font(AlbumTypography.font(30*s))
+                                    .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                                    .frame(width: 77*s, alignment: .leading)
+                                    .shadow(color: .black.opacity(0.85), radius: 1.5*s, x: 0, y: 1*s)
+                                    .shadow(color: .black.opacity(0.45), radius: 4*s, x: 0, y: 1*s)
+                                    .position(x: 71.5*s, y: 31*s)
+                            }
                         }
                         .frame(width: 112*s, height: 86*s)
                     }
