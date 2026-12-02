@@ -2,7 +2,7 @@ name: Build ClearWidget IPA
 on:
   workflow_dispatch:
   push:
-    branches: [main, v0.5-integration, v0.5.2-integration, v0.5.3-integration, v0.5.4-integration, v0.5.5-integration, v0.5.6-integration, v0.5.7-integration, v0.5.8-integration, v0.5.9-shortcuts, v0.5.10-native-weather, v0.5.11-weather-setup, v0.5.12-clipboard, v0.5.13-apple-text, v0.5.14-controls, v0.5.15-clearsign, v0.5.16-auth-controls, v0.5.17-baristore-auth, v0.5.18-native-glass, v0.5.19-appearance, v0.5.20-controls-fix, v0.5.21-notify-bridge, v0.5.22-native-diagnostics, v0.5.25-album-refinement]
+    branches: [main, v0.5-integration, v0.5.2-integration, v0.5.3-integration, v0.5.4-integration, v0.5.5-integration, v0.5.6-integration, v0.5.7-integration, v0.5.8-integration, v0.5.9-shortcuts, v0.5.10-native-weather, v0.5.11-weather-setup, v0.5.12-clipboard, v0.5.13-apple-text, v0.5.14-controls, v0.5.15-clearsign, v0.5.16-auth-controls, v0.5.17-baristore-auth, v0.5.18-native-glass, v0.5.19-appearance, v0.5.20-controls-fix, v0.5.21-notify-bridge, v0.5.22-native-diagnostics, v0.5.26-album-clock]
 permissions:
   contents: read
   actions: read
@@ -105,7 +105,9 @@ jobs:
           widget=Path('Widget/ClearWidget.swift').read_text()
           assert 'format.opaque = false' in source
           assert 'alpha: CGFloat(fraction)' in source
-          assert 'ContainerRelativeShape().inset(by: photoInset)' in source
+          assert '.position(x: 130*s, y: 130*s)' in source
+          assert 'ClearWidgetAlbum' in widget
+          assert 'DedicatedAlbumWidget()' in widget
           assert 'RunSystemShortcutIntent(shortcut: shortcut)' in source
           assert 'Button(intent: StayOnGlassSmall())' in source
           assert widget.count('AlbumPhotoAlpha.apply(await AlbumPhotoSource.image') == 3
@@ -201,8 +203,8 @@ jobs:
           for path, bundle in zip(sys.argv[1:], ["com.clearwidget.app", "com.clearwidget.app.widget"]):
               p = plistlib.loads((pathlib.Path(path) / "Info.plist").read_bytes())
               assert p["CFBundleIdentifier"] == bundle, p
-              assert p["CFBundleShortVersionString"] == "0.5.25", p
-              assert p["CFBundleVersion"] == "31", p
+              assert p["CFBundleShortVersionString"] == "0.5.26", p
+              assert p["CFBundleVersion"] == "32", p
               assert p["CFBundleDisplayName"] == chr(0x2800), p
               assert p["NSPhotoLibraryUsageDescription"], p
           widget = plistlib.loads((pathlib.Path(sys.argv[2]) / "Info.plist").read_bytes())
@@ -224,16 +226,16 @@ jobs:
           python3 Tools/check_shortcut_metadata.py "$app" "$ext"
           mkdir -p Payload
           cp -R "$app" Payload/
-          zip -qry ClearWidget-v0.5.25.ipa Payload
-          unzip -t ClearWidget-v0.5.25.ipa
+          zip -qry ClearWidget-v0.5.26.ipa Payload
+          unzip -t ClearWidget-v0.5.26.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: ClearWidget-v0.5.25
-          path: ClearWidget-v0.5.25.ipa
+          name: ClearWidget-v0.5.26
+          path: ClearWidget-v0.5.26.ipa
           if-no-files-found: error
 
   recovery:
-    if: github.ref_name != 'v0.5.9-shortcuts' && github.ref_name != 'v0.5.10-native-weather' && github.ref_name != 'v0.5.11-weather-setup' && github.ref_name != 'v0.5.12-clipboard' && github.ref_name != 'v0.5.13-apple-text' && github.ref_name != 'v0.5.14-controls' && github.ref_name != 'v0.5.15-clearsign' && github.ref_name != 'v0.5.16-auth-controls' && github.ref_name != 'v0.5.17-baristore-auth' && github.ref_name != 'v0.5.18-native-glass' && github.ref_name != 'v0.5.19-appearance' && github.ref_name != 'v0.5.20-controls-fix' && github.ref_name != 'v0.5.21-notify-bridge' && github.ref_name != 'v0.5.22-native-diagnostics' && github.ref_name != 'v0.5.25-album-refinement'
+    if: github.ref_name != 'v0.5.9-shortcuts' && github.ref_name != 'v0.5.10-native-weather' && github.ref_name != 'v0.5.11-weather-setup' && github.ref_name != 'v0.5.12-clipboard' && github.ref_name != 'v0.5.13-apple-text' && github.ref_name != 'v0.5.14-controls' && github.ref_name != 'v0.5.15-clearsign' && github.ref_name != 'v0.5.16-auth-controls' && github.ref_name != 'v0.5.17-baristore-auth' && github.ref_name != 'v0.5.18-native-glass' && github.ref_name != 'v0.5.19-appearance' && github.ref_name != 'v0.5.20-controls-fix' && github.ref_name != 'v0.5.21-notify-bridge' && github.ref_name != 'v0.5.22-native-diagnostics' && github.ref_name != 'v0.5.26-album-clock'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
