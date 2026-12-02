@@ -8,6 +8,7 @@ struct WeatherReading: Sendable {
     let code: Int?
     let isDay: Bool
     let fetchedAt: Date?
+    var appleCondition: String? = nil
     static let empty = WeatherReading(current: nil, nextHour: nil, tomorrowHigh: nil, code: nil, isDay: true, fetchedAt: nil)
     var symbol: String {
         guard let code else { return "cloud" }
@@ -52,6 +53,8 @@ struct ForecastCache: Codable, Sendable {
     var location: WeatherLocation? = nil
     var tomorrowMaximum: Double? = nil
     var todayLow: Double? = nil
+    // Preserve the original Apple condition for album artwork; old caches remain readable.
+    var appleConditions: [String]? = nil
 
     func todayMinimum(at now: Date) -> Double? {
         guard (0...21600).contains(now.timeIntervalSince(fetchedAt)) else { return nil }
@@ -97,13 +100,18 @@ struct ForecastCache: Codable, Sendable {
             let time = Date(timeIntervalSince1970: Double(h.time[i]))
             return time >= tomorrow && time < afterTomorrow ? h.temperature_2m[i] : nil
         }
+        let conditionIndex: Int? = current != nil ? 0 : lower
+        let rawCondition = conditionIndex.flatMap { index in
+            appleConditions.flatMap { $0.indices.contains(index) ? $0[index] : nil }
+        }
         return WeatherReading(
             current: current?.temperature_2m ?? interpolated,
             nextHour: upper.flatMap { h.time[$0] <= Int(seconds) + 3600 ? h.temperature_2m[$0] : nil },
             tomorrowHigh: (calendar.isDate(fetchedAt, inSameDayAs: now) ? tomorrowMaximum : nil) ?? (tomorrowValues.count >= 20 ? tomorrowValues.max() : nil),
             code: current?.weather_code ?? lower.flatMap { h.weather_code[$0] },
             isDay: (current?.is_day ?? lower.flatMap { h.is_day[$0] } ?? 1) == 1,
-            fetchedAt: fetchedAt
+            fetchedAt: fetchedAt,
+            appleCondition: rawCondition
         )
     }
 }
