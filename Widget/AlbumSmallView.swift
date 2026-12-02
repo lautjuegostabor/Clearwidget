@@ -133,11 +133,9 @@ struct AlbumSmallView: View {
     }
 
     private func artwork(_ s: CGFloat) -> some View {
-        let photoInset: CGFloat = 15*s
-        let side: CGFloat = 230*s
-        let frame = ContainerRelativeShape().inset(by: photoInset)
+        let side: CGFloat = 192*s
+        let frame = RoundedRectangle(cornerRadius: 30*s, style: .continuous)
         let clock = RoundedRectangle(cornerRadius: 17*s, style: .continuous)
-        // A single concentric frame; identical edge treatments on the clock.
         return ZStack {
             ZStack {
                 if let photo {
@@ -156,10 +154,10 @@ struct AlbumSmallView: View {
                 }
             }
             .frame(width: side, height: side)
-            .frame(width: 260*s, height: 260*s)
             .clipShape(frame)
             .overlay { frame.strokeBorder(outerEdge, lineWidth: 4*s) }
             .overlay { frame.inset(by: 1.5*s).strokeBorder(innerEdge, lineWidth: 1.5*s) }
+            .position(x: 130*s, y: 130*s)
 
             if weather.current != nil {
                 VStack(spacing: 1*s) {
@@ -173,7 +171,7 @@ struct AlbumSmallView: View {
                         .shadow(color: .black.opacity(0.45), radius: 4*s, x: 0, y: 1*s)
                 }
                 .frame(width: 64*s, height: 66*s, alignment: .center)
-                .position(x: 195*s, y: 200*s)
+                .position(x: 183*s, y: 186*s)
                 .accessibilityElement(children: .combine)
             }
 
@@ -183,15 +181,13 @@ struct AlbumSmallView: View {
                 clock.inset(by: 1.5*s).strokeBorder(innerEdge, lineWidth: 1.5*s)
                 Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "es_AR")))
                     .font(AlbumTypography.font(26*s))
-                    .monospacedDigit()
-                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.white)
                     .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: true)
-                    .frame(width: 98*s, height: 40*s, alignment: .center)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                    .minimumScaleFactor(0.75)
+                    .frame(width: 96*s, alignment: .center)
             }
             .frame(width: 112*s, height: 48*s)
-            .position(x: 65*s, y: 227*s)
+            .position(x: 80*s, y: 219*s)
         }
         .frame(width: 260*s, height: 260*s)
     }
