@@ -140,7 +140,8 @@ int main(void){@autoreleasepool{
     check(CWTestPatchMode(original,CWTestResult.class,CWTestDescriptor.class,CWTestControl.class,99)==original,@"unknown mode returns identical result");
     CWTestDescriptor *album=descriptor(CWTestDescriptor.class,@"ClearWidgetAlbum");
     CWTestDescriptor *native=descriptor(CWTestDescriptor.class,@"ClearWidgetNative");
-    CWTestResult *mixed=result(@[own,album,native,other],@[control]);
+    CWTestDescriptor *glassAlbum=descriptor(CWTestDescriptor.class,@"ClearWidgetAlbumGlass");
+    CWTestResult *mixed=result(@[own,album,native,other,glassAlbum],@[control]);
     for (NSInteger mode=0;mode<=3;mode++) {
         CWTestResult *styled=CWTestPatchMode(mixed,CWTestResult.class,CWTestDescriptor.class,CWTestControl.class,mode);
         CWTestDescriptor *old=styled.widgetDescriptors[0];
@@ -150,7 +151,9 @@ int main(void){@autoreleasepool{
         check(n.transparent && n.backgroundRemovable && n.preferredBackgroundStyle==1,@"native fixed clear in all modes");
         check(old.preferredBackgroundStyle==(mode==2?2:(mode==0?0:1)),@"original appearance selection retained");
         check(!((CWTestDescriptor *)styled.widgetDescriptors[3]).transparent,@"foreign unchanged");
-        check(!album.transparent && !native.transparent,@"original descriptors not mutated");
+        CWTestDescriptor *ga=styled.widgetDescriptors[4];
+        check(ga.transparent && ga.backgroundRemovable && ga.supportsVibrantContent && ga.preferredBackgroundStyle==2,@"glass album uses native material regardless of global selection");
+        check(!album.transparent && !native.transparent && !glassAlbum.transparent,@"original descriptors not mutated");
     }
     CWTestResult *clear=CWTestPatchMode(original,CWTestResult.class,CWTestDescriptor.class,CWTestControl.class,1);
     CWTestDescriptor *c=clear.widgetDescriptors[0];
