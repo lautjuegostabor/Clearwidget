@@ -1,4 +1,5 @@
 name: Build ClearWidget IPA
+# Explicit retrigger of build 38 after the missing push event.
 on:
   workflow_dispatch:
   push:
