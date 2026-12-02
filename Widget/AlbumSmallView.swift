@@ -3,6 +3,7 @@ import WidgetKit
 import Photos
 import UIKit
 import CoreText
+import AppIntents
 
 // No app-group entitlement, no access to another app's sandbox, no system mutation.
 // PhotoKit reads the authorized album in the extension itself.
@@ -80,69 +81,119 @@ private enum AlbumTypography {
     }
 }
 
+// Draw the photo into an RGBA surface, preserving alpha before WidgetKit
+// serializes the image. No wallpaper, black matte, or opaque intermediate.
+enum AlbumPhotoAlpha {
+    static func apply(_ image: UIImage?, opacity: Double) -> UIImage? {
+        guard let image else { return nil }
+        let fraction = min(1, max(0, opacity))
+        if fraction == 1 { return image }
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = false
+        format.scale = 1
+        format.preferredRange = .standard
+        let size = CGSize(width: 512, height: 512)
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            let factor = max(size.width / max(1,image.size.width), size.height / max(1,image.size.height))
+            let w = image.size.width * factor, h = image.size.height * factor
+            image.draw(in: CGRect(x:(size.width-w)/2,y:(size.height-h)/2,width:w,height:h),
+                       blendMode: .normal, alpha: CGFloat(fraction))
+        }
+    }
+}
+
 struct AlbumSmallView: View {
     let photo: UIImage?
     let albumSelected: Bool
-    let opacity: Double
     let weather: WeatherReading
     let appearance: WidgetAppearance
+    let shortcut: SystemShortcut?
+    private let outerEdge = Color(red: 26.0/255, green: 27.0/255, blue: 32.0/255)
+    private let innerEdge = Color(red: 31.0/255, green: 34.0/255, blue: 41.0/255)
     var body: some View {
         GeometryReader { g in
             let s = min(g.size.width, g.size.height) / 260
-            let frame = RoundedRectangle(cornerRadius: 25 * s, style: .continuous)
-            let clock = RoundedRectangle(cornerRadius: 19 * s, style: .continuous)
-            let edge = Color(red: 80.0/255, green: 88.0/255, blue: 102.0/255).opacity(0.85)
-            ZStack(alignment: .topLeading) {
-                ZStack {
-                    if let photo {
-                        Image(uiImage: photo)
-                            .resizable()
-                            .widgetAccentedRenderingMode(.fullColor)
-                            .scaledToFill()
-                            .frame(width: 222 * s, height: 222 * s)
-                            .clipped()
-                            .opacity(opacity)
-                    } else {
-                        VStack(spacing: 5*s) {
-                            Image(systemName: "photo.on.rectangle").font(.system(size: 30*s))
-                            Text(albumSelected ? "Foto no disponible" : "Elegí un álbum")
-                                .font(.system(size: 12*s, weight: .medium))
-                        }.foregroundStyle(.white.opacity(0.75))
+            Group {
+                if let shortcut {
+                    Button(intent: RunSystemShortcutIntent(shortcut: shortcut)) {
+                        artwork(s).contentShape(.interaction, Rectangle())
+                    }
+                } else {
+                    Button(intent: StayOnGlassSmall()) {
+                        artwork(s).contentShape(.interaction, Rectangle())
                     }
                 }
-                .frame(width: 222*s, height: 222*s)
-                .clipShape(frame)
-                .overlay { frame.strokeBorder(edge, lineWidth: 6*s) }
-                .position(x: 135*s, y: 125*s)
-                if weather.current != nil {
-                    VStack(spacing: 1*s) {
-                        weatherIcon
-                            .frame(width: 39*s, height: 39*s)
-                        Text(WeatherReading.degrees(weather.current))
-                            .font(AlbumTypography.font(23*s))
-                            .lineLimit(1)
-                    }
-                    .frame(width: 64*s, height: 68*s)
-                    .position(x: 204*s, y: 193*s)
-                    .accessibilityElement(children: .combine)
-                }
-                ZStack {
-                    clock.fill(Color(red: 44.0/255, green: 51.0/255, blue: 62.0/255).opacity(0.86))
-                    clock.strokeBorder(edge, lineWidth: 6*s)
-                    Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "es_AR")))
-                        .font(AlbumTypography.font(27*s))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .frame(width: 96*s)
-                }
-                .frame(width: 112*s, height: 49*s)
-                .position(x: 65*s, y: 226.5*s)
             }
-            .frame(width: 260*s, height: 260*s)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .accessibilityHint(shortcut == nil ? "Sin acción configurada" : "Abrir acción configurada")
         }
         .foregroundStyle(.white)
         .containerBackground(for: .widget) { Color.clear }
+    }
+
+    private func artwork(_ s: CGFloat) -> some View {
+        let photoInset: CGFloat = 15*s
+        let side: CGFloat = 230*s
+        let frame = ContainerRelativeShape().inset(by: photoInset)
+        let clock = RoundedRectangle(cornerRadius: 17*s, style: .continuous)
+        // A single concentric frame; identical edge treatments on the clock.
+        return ZStack {
+            ZStack {
+                if let photo {
+                    Image(uiImage: photo)
+                        .resizable()
+                        .widgetAccentedRenderingMode(.fullColor)
+                        .scaledToFill()
+                        .frame(width: side, height: side)
+                        .clipped()
+                } else {
+                    VStack(spacing: 5*s) {
+                        Image(systemName: "photo.on.rectangle").font(.system(size: 30*s))
+                        Text(albumSelected ? "Foto no disponible" : "Elegí un álbum")
+                            .font(.system(size: 12*s, weight: .medium))
+                    }.foregroundStyle(.white.opacity(0.75))
+                }
+            }
+            .frame(width: side, height: side)
+            .frame(width: 260*s, height: 260*s)
+            .clipShape(frame)
+            .overlay { frame.strokeBorder(outerEdge, lineWidth: 4*s) }
+            .overlay { frame.inset(by: 1.5*s).strokeBorder(innerEdge, lineWidth: 1.5*s) }
+
+            if weather.current != nil {
+                VStack(spacing: 1*s) {
+                    weatherIcon.frame(width: 35*s, height: 35*s)
+                        .shadow(color: .black.opacity(0.80), radius: 1.5*s, x: 0, y: 1*s)
+                        .shadow(color: .black.opacity(0.40), radius: 4*s, x: 0, y: 1*s)
+                    Text(WeatherReading.degrees(weather.current))
+                        .font(AlbumTypography.font(23*s))
+                        .lineLimit(1)
+                        .shadow(color: .black.opacity(0.85), radius: 1.5*s, x: 0, y: 1*s)
+                        .shadow(color: .black.opacity(0.45), radius: 4*s, x: 0, y: 1*s)
+                }
+                .frame(width: 64*s, height: 66*s, alignment: .center)
+                .position(x: 195*s, y: 200*s)
+                .accessibilityElement(children: .combine)
+            }
+
+            ZStack {
+                clock.fill(outerEdge.opacity(0.88))
+                clock.strokeBorder(outerEdge, lineWidth: 4*s)
+                clock.inset(by: 1.5*s).strokeBorder(innerEdge, lineWidth: 1.5*s)
+                Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "es_AR")))
+                    .font(AlbumTypography.font(26*s))
+                    .monospacedDigit()
+                    .multilineTextAlignment(.center)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: true)
+                    .frame(width: 98*s, height: 40*s, alignment: .center)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            }
+            .frame(width: 112*s, height: 48*s)
+            .position(x: 65*s, y: 227*s)
+        }
+        .frame(width: 260*s, height: 260*s)
     }
     @ViewBuilder private var weatherIcon: some View {
         if let name = AlbumWeatherGlyph.asset(condition: weather.appleCondition, code: weather.code, day: weather.isDay),
