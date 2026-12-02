@@ -110,13 +110,13 @@ private enum AlbumFrameArt {
         format.opaque = false
         format.scale = 3
         format.preferredRange = .standard
-        let size = CGSize(width: 94, height: 44)
+        let size = CGSize(width: 80, height: 37)
         return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
-            let path = UIBezierPath(roundedRect: CGRect(x: 1.5, y: 1.5, width: 91, height: 41), cornerRadius: 20.5)
+            let path = UIBezierPath(roundedRect: CGRect(x: 0.75, y: 0.75, width: 78.5, height: 35.5), cornerRadius: 17.75)
             UIColor(red: 26.0/255, green: 27.0/255, blue: 33.0/255, alpha: 0.85).setFill()
             path.fill()
             UIColor(red: 30.0/255, green: 34.0/255, blue: 42.0/255, alpha: 1).setStroke()
-            path.lineWidth = 3
+            path.lineWidth = 1.5
             path.stroke()
         }
     }()
@@ -260,20 +260,25 @@ struct AlbumSmallView: View {
                         ZStack {
                             Color.clear
                             if clockOval {
-                                ZStack {
+                                // One fixed, centered capsule and one text layout of identical size.
+                                // Native live-date text otherwise inherits a leading paragraph alignment
+                                // when WidgetKit redraws proportional digits.
+                                ZStack(alignment: .center) {
                                     Image(uiImage: AlbumFrameArt.clockCapsule)
                                         .resizable()
                                         .widgetAccentedRenderingMode(.fullColor)
-                                        .frame(width: 94*s, height: 44*s)
+                                        .frame(width: 80*s, height: 37*s)
                                         .accessibilityHidden(true)
                                     Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "es_AR")))
-                                        .font(AlbumTypography.font(28*s))
+                                        .font(AlbumTypography.font(26*s))
                                         .foregroundStyle(.white)
                                         .lineLimit(1)
                                         .minimumScaleFactor(0.85)
-                                        .frame(width: 78*s)
+                                        .multilineTextAlignment(.center)
+                                        .frame(width: 80*s, height: 37*s, alignment: .center)
                                 }
-                                .position(x: 65*s, y: 31*s)
+                                .frame(width: 80*s, height: 37*s, alignment: .center)
+                                .position(x: 61*s, y: 31*s)
                             } else {
                                 Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "es_AR")))
                                     .font(AlbumTypography.font(30*s))
