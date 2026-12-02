@@ -138,6 +138,20 @@ int main(void){@autoreleasepool{
     CWTestResult *original=result(@[own,other],@[control]);
     check(CWTestPatchMode(original,CWTestResult.class,CWTestDescriptor.class,CWTestControl.class,0)==original,@"system returns identical result");
     check(CWTestPatchMode(original,CWTestResult.class,CWTestDescriptor.class,CWTestControl.class,99)==original,@"unknown mode returns identical result");
+    CWTestDescriptor *album=descriptor(CWTestDescriptor.class,@"ClearWidgetAlbum");
+    CWTestDescriptor *native=descriptor(CWTestDescriptor.class,@"ClearWidgetNative");
+    CWTestResult *mixed=result(@[own,album,native,other],@[control]);
+    for (NSInteger mode=0;mode<=3;mode++) {
+        CWTestResult *styled=CWTestPatchMode(mixed,CWTestResult.class,CWTestDescriptor.class,CWTestControl.class,mode);
+        CWTestDescriptor *old=styled.widgetDescriptors[0];
+        CWTestDescriptor *a=styled.widgetDescriptors[1];
+        CWTestDescriptor *n=styled.widgetDescriptors[2];
+        check(a.transparent && a.backgroundRemovable && a.preferredBackgroundStyle==1,@"album fixed clear in all modes");
+        check(n.transparent && n.backgroundRemovable && n.preferredBackgroundStyle==1,@"native fixed clear in all modes");
+        check(old.preferredBackgroundStyle==(mode==2?2:(mode==0?0:1)),@"original appearance selection retained");
+        check(!((CWTestDescriptor *)styled.widgetDescriptors[3]).transparent,@"foreign unchanged");
+        check(!album.transparent && !native.transparent,@"original descriptors not mutated");
+    }
     CWTestResult *clear=CWTestPatchMode(original,CWTestResult.class,CWTestDescriptor.class,CWTestControl.class,1);
     CWTestDescriptor *c=clear.widgetDescriptors[0];
     check(c.transparent && c.backgroundRemovable && !c.supportsVibrantContent && c.preferredBackgroundStyle==1,@"clear style");
