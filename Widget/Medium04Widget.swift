@@ -52,9 +52,20 @@ private struct Medium04Provider: AppIntentTimelineProvider {
         let midnight = Calendar.autoupdatingCurrent.dateInterval(of: .day, for: now)?.end ?? now.addingTimeInterval(3600)
         let nextHour = Date(timeIntervalSince1970: (floor(now.timeIntervalSince1970 / 3600) + 1) * 3600)
         CWInstallGlassDescriptorHook()
-        return Timeline(entries: [Medium04Entry(date: now, reading: cache?.reading(at: now) ?? .empty,
-                                                configuration: configuration)],
-                        policy: .after(min(next, min(midnight, nextHour))))
+        // Widgy animates both the indicator X position and fill width against
+        // minute-of-day (keyframes at 00:00 and 23:59).
+        // Supply dated entries so the clock and indicator move together.
+        let deadline = min(next, min(midnight, nextHour))
+        var dates = [now]
+        var minute = Date(timeIntervalSince1970: (floor(now.timeIntervalSince1970 / 60) + 1) * 60)
+        while minute < deadline && dates.count < 61 {
+            dates.append(minute)
+            minute = minute.addingTimeInterval(60)
+        }
+        return Timeline(entries: dates.map { date in
+            Medium04Entry(date: date, reading: cache?.reading(at: date) ?? .empty,
+                          configuration: configuration)
+        }, policy: .after(deadline))
     }
 }
 
@@ -120,91 +131,95 @@ private struct Medium04View: View {
         return WeatherReading.degrees(entry.reading.current) + " " + GlassCondition.description(entry.reading.code)
     }
 
+    // All rectangle coordinates are extracted from the original export's
+    // b (left), c (top), d (width), e (height), with a 1600x1600 normalized
+    // coordinate space, not a square physical aspect ratio.
+    private func dateString(_ pattern: String) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.calendar = Calendar.autoupdatingCurrent
+        formatter.timeZone = .autoupdatingCurrent
+        formatter.dateFormat = pattern
+        return formatter.string(from: entry.date)
+    }
+
     var body: some View {
         GeometryReader { g in
             let x = g.size.width / 1600
             let y = g.size.height / 1600
             let c = entry.configuration
+            let calendar = Calendar.autoupdatingCurrent
+            let minute = calendar.component(.hour, from: entry.date) * 60
+                       + calendar.component(.minute, from: entry.date)
+            let progress = Double(minute) / 1439
+            let indicatorLeft = CGFloat(40 + 1300 * progress)
+            // Exact keyframes in both PNG and clock text layers.
+            // Fill's right edge coincides with center of indicator.
+            let indicatorCenter = indicatorLeft + 110
+            let fillWidth = CGFloat(150 + 1300 * progress)
             ZStack(alignment: .topLeading) {
-                // Source Fill is a white-to-15%-white gradient. Its original
-                // intensity is moderated over the native material; no opaque matte.
-                LinearGradient(colors: [Color.white.opacity(0.15 * c.backgroundOpacity.fraction),
-                                        Color.white.opacity(0.0225 * c.backgroundOpacity.fraction)],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(width: 1450*x, height: 1600*y)
-                    .position(x: 875*x, y: 800*y)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-
-                Medium04Raster(name: "Artwork", fraction: c.imageOpacity.fraction)
+                // Source artwork (layer 31), width 1600, height 1300, y 140.
+                // Preserve the PNG's native aspect ratio and source layer alpha.
+                Medium04Raster(name: "Artwork", fraction: 0.20 * c.imageOpacity.fraction)
                     .frame(width: 1600*x, height: 1300*y)
                     .position(x: 800*x, y: 790*y)
                     .allowsHitTesting(false)
 
-                action(c.home, label: "Inicio") {
-                    ZStack(alignment: .topLeading) {
-                        Color.clear
-                        Medium04Raster(name: "Info", fraction: c.imageOpacity.fraction)
-                            .frame(width: 316*x, height: 260*y)
-                            .position(x: 261*x, y: 316*y)
-                    }
-                    .frame(width: 800*x, height: 800*y)
+                // Fill (layer 33): original keyframes 150...1450.
+                // White 100% -> white 15%, layer opacity 25%.
+                LinearGradient(colors: [Color.white.opacity(0.25 * c.backgroundOpacity.fraction),
+                                        Color.white.opacity(0.0375 * c.backgroundOpacity.fraction)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(width: fillWidth*x, height: 1600*y)
+                    .position(x: fillWidth*x/2, y: 800*y)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+
+                // PNG rail and both text boxes share the SAME absolute X.
+                // Original layers 27/30/29. No nested coordinates and no
+                // variable-width live text left-aligning within the capsule.
+                Medium04Raster(name: "Indicator", fraction: c.buttonOpacity.fraction)
+                    .frame(width: 220*x, height: 1600*y)
+                    .position(x: indicatorCenter*x, y: 800*y)
+                    .allowsHitTesting(false)
+                clockText(dateString("HH"), x: x, y: y)
+                    .position(x: indicatorCenter*x, y: 740*y)
+                    .allowsHitTesting(false)
+                clockText(dateString("mm"), x: x, y: y)
+                    .position(x: indicatorCenter*x, y: 866*y)
+                    .allowsHitTesting(false)
+                action(c.home, label: "Hora") {
+                    Color.clear.frame(width: 220*x, height: 1600*y)
                 }
-                .position(x: 400*x, y: 400*y)
+                .position(x: indicatorCenter*x, y: 800*y)
+
+                // Source Info group: all four rects in root coordinates.
+                action(c.home, label: "Inicio") {
+                    Medium04Raster(name: "Info", fraction: c.imageOpacity.fraction)
+                        .frame(width: 316*x, height: 260*y)
+                }
+                .position(x: 261*x, y: 316*y)
 
                 action(c.calendar, label: "Calendario") {
-                    ZStack(alignment: .topLeading) {
-                        Color.clear
-                        infoText(entry.date.formatted(.dateTime.day(.twoDigits).weekday(.wide).locale(locale)), x: x, y: y)
-                            .position(x: 347.5*x, y: 270*y)
-                    }.frame(width: 575*x, height: 800*y)
+                    infoText(dateString("dd EEEE"), x: x, y: y, alignment: .trailing)
                 }
-                .position(x: 1087.5*x, y: 400*y)
+                .position(x: 1220*x, y: 270*y)
 
                 action(c.weather, label: "Clima") {
-                    ZStack(alignment: .topLeading) {
-                        Color.clear
-                        infoText(weatherLabel, x: x, y: y, alignment: .leading)
-                            .position(x: 378*x, y: 530*y)
-                    }.frame(width: 800*x, height: 800*y)
+                    infoText(weatherLabel, x: x, y: y, alignment: .leading)
                 }
-                .position(x: 400*x, y: 1200*y)
+                .position(x: 378*x, y: 1330*y)
 
                 action(c.calendar, label: "Mes actual") {
-                    ZStack(alignment: .topLeading) {
-                        Color.clear
-                        infoText(entry.date.formatted(.dateTime.month(.wide).locale(locale)), x: x, y: y)
-                            .position(x: 347.5*x, y: 530*y)
-                    }.frame(width: 575*x, height: 800*y)
+                    infoText(dateString("MMMM"), x: x, y: y, alignment: .trailing)
                 }
-                .position(x: 1087.5*x, y: 1200*y)
-
-                action(c.home, label: "Hora") {
-                    ZStack {
-                        Color.clear
-                        Medium04Raster(name: "Indicator", fraction: c.buttonOpacity.fraction)
-                            .frame(width: 220*x, height: 1600*y)
-                        VStack(spacing: 0) {
-                            Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).locale(locale))
-                            Text(.currentDate, format: .dateTime.minute(.twoDigits).locale(locale))
-                        }
-                        .font(.system(size: min(78*x, 145*y), weight: .medium, design: .monospaced))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .frame(width: 160*x)
-                    }
-                    .frame(width: 225*x, height: 1600*y)
-                }
-                .position(x: 1487.5*x, y: 800*y)
+                .position(x: 1220*x, y: 1330*y)
             }
             .frame(width: g.size.width, height: g.size.height)
         }
         .foregroundStyle(.white)
         .containerBackground(for: .widget) { Color.clear }
         .background {
-            // Native SwiftUI material, not a rasterized/simulated wallpaper.
-            // Both host style-2 paths can look alike if iOS removes this layer.
             if material == .blur {
                 ContainerRelativeShape()
                     .fill(.ultraThinMaterial)
@@ -215,16 +230,28 @@ private struct Medium04View: View {
         }
     }
 
-    private func infoText(_ text: String, x: CGFloat, y: CGFloat, alignment: Alignment = .trailing) -> some View {
+    private func clockText(_ text: String, x: CGFloat, y: CGFloat) -> some View {
         Text(text)
-            // Compact Widgy font id 22 has no decoded name in the export.
-            // Rounded system medium is a conservative fallback.
-            .font(.system(size: min(62*x, 122*y), weight: .medium, design: .rounded))
+            .font(.system(size: 160*y*0.78, weight: .medium, design: .monospaced))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .multilineTextAlignment(.center)
+            .frame(width: 220*x, height: 160*y, alignment: .center)
+    }
+
+    private func infoText(_ text: String, x: CGFloat, y: CGFloat, alignment: Alignment) -> some View {
+        Text(text)
+            // Source font enum 22 is not yet decoded; keep the existing
+            // rounded-medium fallback, but use the exact source text box.
+            .font(.system(size: 132*y*0.80, weight: .medium, design: .rounded))
             .foregroundStyle(.white.opacity(0.60))
             .lineLimit(1)
             .minimumScaleFactor(0.5)
-            .frame(width: alignment == .leading ? 550*x : 440*x, height: 132*y, alignment: alignment)
+            .multilineTextAlignment(alignment == .leading ? .leading : .trailing)
+            .frame(width: 550*x, height: 132*y, alignment: alignment)
     }
+
 }
 
 struct Medium04ClearWidget: Widget {
