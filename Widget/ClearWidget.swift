@@ -556,7 +556,6 @@ private struct FamilyRoot: View {
     }
 }
 
-@main
 struct ClearWidget: Widget {
     init() { CWInstallGlassDescriptorHook() }
     var body: some WidgetConfiguration {
@@ -568,5 +567,75 @@ struct ClearWidget: Widget {
         .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()
         .containerBackgroundRemovable(true)
+    }
+}
+
+
+// Dedicated album configuration: other widgets retain their original identifiers,
+// timeline provider and appearance settings. The dedicated kind requests the
+// existing transparent descriptor without the shared SwiftUI glass overlay.
+struct AlbumWidgetConfiguration: WidgetConfigurationIntent {
+    static var title: LocalizedStringResource = "Álbum"
+    @Parameter(title: "Álbum de Fotos") var album: AlbumEntity?
+    @Parameter(title: "Acción al tocar") var albumAction: SystemShortcut?
+    @Parameter(title: "Rotación de fotos", default: .halfHour) var albumRotation: AlbumRotation
+    @Parameter(title: "Opacidad de foto", default: .ninetyFive) var albumOpacity: AlbumOpacity
+    @Parameter(title: "Orden de fotos", default: .shuffled) var albumOrder: AlbumOrder
+    static var parameterSummary: some ParameterSummary {
+        Summary {
+            \.$album
+            \.$albumRotation
+            \.$albumOpacity
+            \.$albumOrder
+            \.$albumAction
+        }
+    }
+    init() {}
+    fileprivate func asClearConfiguration() -> ClearConfiguration {
+        var c = ClearConfiguration()
+        c.design = .album
+        c.album = album
+        c.albumAction = albumAction
+        c.albumRotation = albumRotation
+        c.albumOpacity = albumOpacity
+        c.albumOrder = albumOrder
+        return c
+    }
+}
+
+private struct DedicatedAlbumProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> Entry {
+        Entry(date: Date(), page: .home, weather: .empty, glass: .empty,
+              configuration: AlbumWidgetConfiguration().asClearConfiguration())
+    }
+    func snapshot(for configuration: AlbumWidgetConfiguration, in context: Context) async -> Entry {
+        await Provider().snapshot(for: configuration.asClearConfiguration(), in: context)
+    }
+    func timeline(for configuration: AlbumWidgetConfiguration, in context: Context) async -> Timeline<Entry> {
+        await Provider().timeline(for: configuration.asClearConfiguration(), in: context)
+    }
+}
+
+private struct DedicatedAlbumWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "ClearWidgetAlbum", intent: AlbumWidgetConfiguration.self, provider: DedicatedAlbumProvider()) { entry in
+            AlbumSmallView(photo: entry.albumPhoto, albumSelected: entry.configuration.album != nil,
+                           weather: entry.glass.current, appearance: .clear,
+                           shortcut: entry.configuration.albumAction)
+        }
+        .configurationDisplayName("Álbum transparente")
+        .description("Fotos, reloj y clima. Fondo transparente solicitado de forma independiente.")
+        .supportedFamilies([.systemSmall])
+        .contentMarginsDisabled()
+        .containerBackgroundRemovable(true)
+    }
+}
+
+@main
+struct ClearWidgetBundle: WidgetBundle {
+    init() { CWInstallGlassDescriptorHook() }
+    var body: some Widget {
+        ClearWidget()
+        DedicatedAlbumWidget()
     }
 }
