@@ -23,11 +23,12 @@ struct ClearWidgetApp: App {
             NavigationStack {
                 Form {
                     Section("ClearWidget") {
-                        Text("En la galería, elegí el tamaño pequeño o mediano. En Editar widget, el pequeño permite elegir Glass Small 7, Clear Small 20 o Clear Small 21. El mediano conserva Clear Medium.")
+                        Text("En la galería, elegí el tamaño pequeño o mediano. En Editar widget, el pequeño permite elegir Glass Small 7, Clear Small 20, Clear Small 21 o Álbum. El mediano conserva Clear Medium.")
                         Text("Acción principal configura el panel de inicio del mediano o todo el pequeño. Clear Small 21 ofrece Calendario, Clima y Actividad por separado. Sin asignar no se abre ninguna app.")
                         Text("El fondo se configura en Apariencia. Sistema conserva el comportamiento original.")
                     }
                     WidgetAppearancePanel()
+                    AlbumPermissionPanel()
                     Section("Diagnóstico de widgets") {
                         Text("Versión " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—") + " · Build " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"))
                         Text(installedWidgets)
