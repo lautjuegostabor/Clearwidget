@@ -51,10 +51,30 @@ enum AlbumRotation: Int, AppEnum {
     var seconds: TimeInterval { Double(rawValue) * 60 }
 }
 enum AlbumOpacity: Int, AppEnum {
-    case eighty = 80, eightyFive = 85, ninety = 90, ninetyFive = 95, full = 100
+    case zero = 0, five = 5, ten = 10, fifteen = 15, twenty = 20, twentyFive = 25, thirty = 30, thirtyFive = 35, forty = 40, fortyFive = 45, fifty = 50, fiftyFive = 55, sixty = 60, sixtyFive = 65, seventy = 70, seventyFive = 75, eighty = 80, eightyFive = 85, ninety = 90, ninetyFive = 95, full = 100
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Opacidad de foto"
     static var caseDisplayRepresentations: [Self: DisplayRepresentation] = [
-        .eighty: "80 %", .eightyFive: "85 %", .ninety: "90 %", .ninetyFive: "95 %", .full: "100 %"
+        .zero: "0 %",
+        .five: "5 %",
+        .ten: "10 %",
+        .fifteen: "15 %",
+        .twenty: "20 %",
+        .twentyFive: "25 %",
+        .thirty: "30 %",
+        .thirtyFive: "35 %",
+        .forty: "40 %",
+        .fortyFive: "45 %",
+        .fifty: "50 %",
+        .fiftyFive: "55 %",
+        .sixty: "60 %",
+        .sixtyFive: "65 %",
+        .seventy: "70 %",
+        .seventyFive: "75 %",
+        .eighty: "80 %",
+        .eightyFive: "85 %",
+        .ninety: "90 %",
+        .ninetyFive: "95 %",
+        .full: "100 %"
     ]
     var fraction: Double { Double(rawValue)/100 }
 }
