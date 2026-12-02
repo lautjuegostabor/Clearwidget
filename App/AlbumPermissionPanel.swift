@@ -8,7 +8,7 @@ struct AlbumPermissionPanel: View {
     var body: some View {
         Section("Álbum de fotos") {
             Text("Agregá ClearWidget pequeño. En Editar widget, elegí Álbum y seleccioná el álbum, la rotación, el orden y la opacidad.")
-            Text("Las fotos se leen localmente con PhotoKit. No se envían a ClearWidget ni a servicios externos. iOS determina el momento efectivo de la rotación.")
+            Text("Las fotos se leen localmente con PhotoKit. No se suben a servidores de ClearWidget. iOS determina el momento efectivo de la rotación.")
                 .font(.caption)
             if status == .authorized {
                 Text("Acceso a Fotos autorizado.")
