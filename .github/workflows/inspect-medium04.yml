@@ -1,0 +1,43 @@
+name: Inspect original Medium 04 artwork
+on:
+  push:
+    branches: [inspect-medium04-assets]
+    paths: ['.github/workflows/inspect-medium04.yml']
+permissions:
+  contents: read
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Download exactly the three original PNG references
+        run: |
+          mkdir -p medium04
+          python3 - <<'PY'
+          import pathlib, urllib.request, hashlib, struct, json
+          names = {
+            'Info': 'lZnfUHLhLCVza8aa9JBbadBxeAZpuoKhic6h9qYc.png',
+            'Indicator': 'DfT8bXsgZZOoJNuoUGohDReiNEn1XI8ByqiW431D.png',
+            'Artwork': 'VCltL1bfYoLhC9xWIQaUk7Gqq6wB4Xss4TfL8QXU.png',
+          }
+          report = {}
+          for name, remote in names.items():
+              url = 'https://widgy.fra1.digitaloceanspaces.com/images/' + remote
+              req = urllib.request.Request(url, headers={'User-Agent':'ClearWidget personal asset inspection'})
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as response:
+                      raw = response.read(8_000_001)
+                  assert len(raw) <= 8_000_000 and raw[:8] == b'\x89PNG\r\n\x1a\n' and raw[12:16] == b'IHDR'
+                  w,h = struct.unpack('>II', raw[16:24])
+                  pathlib.Path('medium04', name+'.png').write_bytes(raw)
+                  report[name] = {'url':url,'width':w,'height':h,'sha256':hashlib.sha256(raw).hexdigest(),'bytes':len(raw)}
+              except Exception as e:
+                  report[name] = {'url':url,'error':str(e)}
+          pathlib.Path('medium04/manifest.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Medium04-original-resources
+          path: medium04/
+          if-no-files-found: error
