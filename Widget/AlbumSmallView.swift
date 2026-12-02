@@ -119,10 +119,12 @@ private enum AlbumFrameArt {
             let bounds = CGRect(origin: .zero, size: size)
             // Outer band fills the square up to the photo boundary.
             // SpringBoard clips the square to the real widget silhouette.
-            context.addRect(bounds)
-            context.addPath(photoPath.cgPath)
-            context.setFillColor(UIColor(red: 30.0/255, green: 34.0/255, blue: 42.0/255, alpha: CGFloat(outer)).cgColor)
-            context.drawPath(using: .eoFill)
+            if outer > 0 {
+                context.addRect(bounds)
+                context.addPath(photoPath.cgPath)
+                context.setFillColor(UIColor(red: 30.0/255, green: 34.0/255, blue: 42.0/255, alpha: CGFloat(outer)).cgColor)
+                context.drawPath(using: .eoFill)
+            }
             // Inner band has no overlap with the outer band or center.
             context.addPath(photoPath.cgPath)
             context.addPath(innerPath.cgPath)
