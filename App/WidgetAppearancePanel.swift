@@ -52,7 +52,7 @@ struct WidgetAppearancePanel: View {
             let restored = try AppearancePreference.restoreRequest()
             if restored {
                 WidgetCenter.shared.invalidateConfigurationRecommendations()
-                WidgetCenter.shared.reloadTimelines(ofKind:"ClearWidget")
+                WidgetCenter.shared.reloadAllTimelines()
             }
             if restored { requestDescriptorReload() }
             refreshStatus()
@@ -68,7 +68,7 @@ struct WidgetAppearancePanel: View {
         do {
             try AppearancePreference.select(mode)
             WidgetCenter.shared.invalidateConfigurationRecommendations()
-            WidgetCenter.shared.reloadTimelines(ofKind: "ClearWidget")
+            WidgetCenter.shared.reloadAllTimelines()
             requestDescriptorReload()
             status = "Selección guardada. Actualización solicitada a iOS."
             observation = Task { @MainActor in
