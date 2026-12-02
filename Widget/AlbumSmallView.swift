@@ -177,11 +177,28 @@ struct AlbumSmallView: View {
         let photoInset: CGFloat = 6*s
         let innerWidth: CGFloat = 5.5*s
         let bounds = CGRect(x: 0, y: 0, width: 260*s, height: 260*s)
-        let frame = ContainerRelativeShape().inset(by: photoInset)
-        let inside = ContainerRelativeShape().inset(by: photoInset + innerWidth)
+        let nativePhoto = ContainerRelativeShape().inset(by: photoInset).path(in: bounds)
+        let nativeInner = ContainerRelativeShape().inset(by: photoInset + innerWidth).path(in: bounds)
+        // Manual path resolution can lack WidgetKit's container environment.
+        // Never allow a rectangular/empty fallback to disagree with the photo clip.
+        func isRounded(_ path: Path, inset: CGFloat) -> Bool {
+            let target = bounds.insetBy(dx: inset, dy: inset)
+            let box = path.boundingRect
+            return !path.isEmpty
+                && abs(box.minX - target.minX) < s
+                && abs(box.minY - target.minY) < s
+                && abs(box.width - target.width) < s
+                && abs(box.height - target.height) < s
+                && path.contains(CGPoint(x: target.midX, y: target.midY))
+                && !path.contains(CGPoint(x: target.minX + 0.5*s, y: target.minY + 0.5*s))
+        }
+        let useNative = isRounded(nativePhoto, inset: photoInset)
+            && isRounded(nativeInner, inset: photoInset + innerWidth)
+        let fallback = RoundedRectangle(cornerRadius: 45*s, style: .continuous)
+        let photoPath = useNative ? nativePhoto : fallback.inset(by: photoInset).path(in: bounds)
+        let innerPath = useNative ? nativeInner : fallback.inset(by: photoInset + innerWidth).path(in: bounds)
         let ring = AlbumFrameArt.image(outer: outerOpacity, inner: innerOpacity,
-                                       photoPath: frame.path(in: bounds),
-                                       innerPath: inside.path(in: bounds),
+                                       photoPath: photoPath, innerPath: innerPath,
                                        side: 260*s)
         return ZStack {
             ZStack {
@@ -202,7 +219,7 @@ struct AlbumSmallView: View {
             }
             .frame(width: side, height: side)
             .frame(width: 260*s, height: 260*s)
-            .clipShape(frame)
+            .clipShape(photoPath)
             .position(x: 130*s, y: 130*s)
             .accessibilityHidden(true)
             Image(uiImage: ring)
