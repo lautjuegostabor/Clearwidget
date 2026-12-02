@@ -85,6 +85,9 @@ struct ClearConfiguration: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Acciones de ClearWidget"
     static var description: IntentDescription = "Elegí las aplicaciones que abrirá cada pantalla."
     @Parameter(title: "Acción principal") var home: SystemShortcut?
+    @Parameter(title: "Opacidad del fondo", default: .full) var mediumBackgroundOpacity: AlbumOpacity
+    @Parameter(title: "Opacidad de imágenes", default: .full) var mediumImageOpacity: AlbumOpacity
+    @Parameter(title: "Opacidad de botones", default: .full) var mediumButtonOpacity: AlbumOpacity
     @Parameter(title: "Abrir Clima") var weather: SystemShortcut?
     @Parameter(title: "Abrir Calendario") var calendar: SystemShortcut?
     @Parameter(title: "Diseño", default: .glass) var design: SmallDesign
@@ -137,6 +140,9 @@ struct ClearConfiguration: WidgetConfigurationIntent {
                 \.$home
                 \.$weather
                 \.$calendar
+                \.$mediumBackgroundOpacity
+                \.$mediumImageOpacity
+                \.$mediumButtonOpacity
             }
         }
     }
@@ -268,10 +274,25 @@ private struct Provider: AppIntentTimelineProvider {
 private let spanish = Locale(identifier: "es_AR")
 
 // Artwork dimensions and positions are based on the original 1480 × 708 PNGs.
+// Preserve the asset's native proportions and existing alpha; apply the
+// selected multiplier to its pixels before WidgetKit archives the image.
 private struct OriginalImage: View {
     let name: String
+    var alpha: Double = 1
+    private var rendered: Image {
+        guard alpha < 1, let image = UIImage(named: name) else { return Image(name) }
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = false
+        format.scale = image.scale
+        format.preferredRange = .standard
+        let result = UIGraphicsImageRenderer(size: image.size, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: image.size), blendMode: .normal,
+                       alpha: CGFloat(max(0, alpha)))
+        }
+        return Image(uiImage: result)
+    }
     var body: some View {
-        Image(name).resizable().widgetAccentedRenderingMode(.fullColor)
+        rendered.resizable().widgetAccentedRenderingMode(.fullColor)
             .accessibilityHidden(true)
     }
 }
@@ -284,7 +305,7 @@ private struct ClearView: View {
             let s = min(geometry.size.width / 1480, geometry.size.height / 708)
             ZStack(alignment: .topLeading) {
                 // This asset retains the original 20% alpha tint and border. iOS owns the outer glass.
-                OriginalImage(name: "OriginalFrame")
+                OriginalImage(name: "OriginalFrame", alpha: entry.configuration.mediumBackgroundOpacity.fraction)
                     .frame(width: 1480 * s, height: 708 * s)
                     .transition(.identity)
                 ZStack {
@@ -296,7 +317,7 @@ private struct ClearView: View {
                 .clipped()
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: entry.page)
                 .position(x: 610 * s, y: 354 * s)
-                NavigationRail(active: entry.page, s: s)
+                NavigationRail(active: entry.page, s: s, alpha: entry.configuration.mediumButtonOpacity.fraction)
                     .frame(width: 173 * s, height: 506 * s)
                     .position(x: 1334.5 * s, y: 352 * s)
                     .transition(.identity)
@@ -305,7 +326,7 @@ private struct ClearView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .foregroundStyle(.white)
-        .containerBackground(for: .widget) { entry.appearance == .system ? Color.black.opacity(0.12) : Color.clear }
+        .containerBackground(for: .widget) { entry.appearance == .system ? Color.black.opacity(0.12 * entry.configuration.mediumBackgroundOpacity.fraction) : Color.clear }
     }
 
     @ViewBuilder private func panel(s: CGFloat) -> some View {
@@ -314,14 +335,14 @@ private struct ClearView: View {
         case .home:
             if let shortcut = entry.configuration.home {
                 Button(intent: RunSystemShortcutIntent(shortcut: shortcut)) {
-                    HomePage(date: entry.date, s: s)
+                    HomePage(date: entry.date, s: s, imageAlpha: entry.configuration.mediumImageOpacity.fraction)
                         .contentShape(.interaction, RoundedRectangle(cornerRadius: 100 * s))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Inicio, fecha actual")
             } else {
                 Button(intent: StayOnWidget()) {
-                    HomePage(date: entry.date, s: s)
+                    HomePage(date: entry.date, s: s, imageAlpha: entry.configuration.mediumImageOpacity.fraction)
                         .contentShape(.interaction, RoundedRectangle(cornerRadius: 100 * s))
                 }
                 .buttonStyle(.plain)
@@ -329,12 +350,12 @@ private struct ClearView: View {
             }
         case .calendar:
             action(entry.configuration.calendar, page: .calendar) {
-                CalendarPage(date: entry.date, s: unit)
+                CalendarPage(date: entry.date, s: unit, imageAlpha: entry.configuration.mediumImageOpacity.fraction, backgroundAlpha: entry.configuration.mediumBackgroundOpacity.fraction)
                     .frame(width: 824 * unit, height: 460 * unit)
             }
         case .weather:
             action(entry.configuration.weather, page: .weather) {
-                WeatherPage(s: unit, weather: entry.weather, source: entry.weatherSource)
+                WeatherPage(s: unit, weather: entry.weather, source: entry.weatherSource, imageAlpha: entry.configuration.mediumImageOpacity.fraction, backgroundAlpha: entry.configuration.mediumBackgroundOpacity.fraction)
                     .frame(width: 824 * unit, height: 460 * unit)
             }
         }
@@ -358,10 +379,11 @@ private struct ClearView: View {
 private struct HomePage: View {
     let date: Date
     let s: CGFloat
+    let imageAlpha: Double
     var body: some View {
         ZStack(alignment: .topLeading) {
             // Original combined hello / orange disc, cropped without resampling.
-            OriginalImage(name: "OriginalHome")
+            OriginalImage(name: "OriginalHome", alpha: imageAlpha)
                 .frame(width: 910 * s, height: 153 * s)
                 .position(x: 577 * s, y: 336.5 * s)
             VStack(alignment: .trailing, spacing: 6 * s) {
@@ -386,6 +408,8 @@ private struct HomePage: View {
 private struct CalendarPage: View {
     let date: Date
     let s: CGFloat
+    let imageAlpha: Double
+    let backgroundAlpha: Double
     private var calendar: Calendar {
         var cal = Calendar.autoupdatingCurrent
         cal.firstWeekday = 2
@@ -415,7 +439,7 @@ private struct CalendarPage: View {
                         let sameMonth = cal.component(.month, from: day) == currentMonth
                         ZStack {
                             if today {
-                                Image("TodayRed").resizable().widgetAccentedRenderingMode(.fullColor)
+                                OriginalImage(name: "TodayRed", alpha: imageAlpha)
                                     .frame(width: 96 * s, height: 76 * s)
                             }
                             Text(String(cal.component(.day, from: day)))
@@ -428,7 +452,7 @@ private struct CalendarPage: View {
                 }
                 .frame(height: 104 * s)
                 .background {
-                    if row == 1 { RoundedRectangle(cornerRadius: 16 * s).fill(Color.white.opacity(0.10)) }
+                    if row == 1 { RoundedRectangle(cornerRadius: 16 * s).fill(Color.white.opacity(0.10 * backgroundAlpha)) }
                 }
             }
         }
@@ -441,10 +465,11 @@ private struct CalendarPage: View {
 private struct WeatherGlyph: View {
     let weather: WeatherReading
     let s: CGFloat
+    let imageAlpha: Double
     var body: some View {
         Group {
             if let asset = ClearCondition.asset(weather.code, day: weather.isDay) {
-                Image(asset).resizable().widgetAccentedRenderingMode(.fullColor).scaledToFit()
+                OriginalImage(name: asset, alpha: imageAlpha).scaledToFit()
             } else {
                 Color.clear
             }
@@ -456,12 +481,14 @@ private struct WeatherPage: View {
     let s: CGFloat
     let weather: WeatherReading
     let source: String?
+    let imageAlpha: Double
+    let backgroundAlpha: Double
     var body: some View {
         HStack(spacing: 23 * s) {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Ahora").font(.system(size: 34 * s, design: .rounded)).foregroundStyle(.white.opacity(0.70))
                 Spacer(minLength: 0)
-                WeatherGlyph(weather: weather, s: s)
+                WeatherGlyph(weather: weather, s: s, imageAlpha: imageAlpha)
                     .foregroundStyle(.white.opacity(0.65))
                     .frame(maxWidth: .infinity)
                     .accessibilityHidden(true)
@@ -480,8 +507,8 @@ private struct WeatherPage: View {
     }
     private var tile: some View {
         RoundedRectangle(cornerRadius: 45 * s)
-            .fill(Color.white.opacity(0.12))
-            .overlay { RoundedRectangle(cornerRadius: 45 * s).strokeBorder(Color.white.opacity(0.15), lineWidth: 1.5 * s) }
+            .fill(Color.white.opacity(0.12 * backgroundAlpha))
+            .overlay { RoundedRectangle(cornerRadius: 45 * s).strokeBorder(Color.white.opacity(0.15 * backgroundAlpha), lineWidth: 1.5 * s) }
     }
     private func smallTile(_ label: String, _ temperature: Double?) -> some View {
         VStack(alignment: .leading, spacing: 6 * s) {
@@ -499,6 +526,7 @@ private struct WeatherPage: View {
 private struct NavigationRail: View {
     let active: Page
     let s: CGFloat
+    let alpha: Double
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         VStack(spacing: 0) {
@@ -515,7 +543,7 @@ private struct NavigationRail: View {
             topTrailingRadius: (page == .calendar ? 86 : 14) * s
         )
         return Button(intent: SelectPage(page)) {
-            OriginalImage(name: active == page ? asset + "On" : asset)
+            OriginalImage(name: active == page ? asset + "On" : asset, alpha: alpha)
                 .frame(width: 173 * s, height: height * s)
                 .contentShape(.interaction, shape)
                 .contentShape(.hoverEffect, shape)
