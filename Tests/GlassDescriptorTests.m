@@ -145,7 +145,8 @@ int main(void){@autoreleasepool{
     CWTestDescriptor *m04clear=descriptor(CWTestDescriptor.class,@"ClearWidgetMedium04Clear");
     CWTestDescriptor *m04glass=descriptor(CWTestDescriptor.class,@"ClearWidgetMedium04Glass");
     CWTestDescriptor *m04blur=descriptor(CWTestDescriptor.class,@"ClearWidgetMedium04Blur");
-    CWTestResult *mixed=result(@[own,album,native,other,glassAlbum,oval,m04clear,m04glass,m04blur],@[control]);
+    CWTestDescriptor *crystal=descriptor(CWTestDescriptor.class,@"ClearWidgetCrystalMedium");
+    CWTestResult *mixed=result(@[own,album,native,other,glassAlbum,oval,m04clear,m04glass,m04blur,crystal],@[control]);
     for (NSInteger mode=0;mode<=3;mode++) {
         CWTestResult *styled=CWTestPatchMode(mixed,CWTestResult.class,CWTestDescriptor.class,CWTestControl.class,mode);
         CWTestDescriptor *old=styled.widgetDescriptors[0];
@@ -162,6 +163,9 @@ int main(void){@autoreleasepool{
             check(candidate.transparent && candidate.backgroundRemovable && candidate.preferredBackgroundStyle==(i==6?1:2),@"new kind uses its fixed material");
             check(!((CWTestDescriptor *)mixed.widgetDescriptors[i]).transparent,@"new input descriptors unchanged");
         }
+        CWTestDescriptor *cm=styled.widgetDescriptors[9];
+        check(cm.transparent && cm.backgroundRemovable && cm.preferredBackgroundStyle==1,@"Crystal fixed Clear in every global mode");
+        check(!crystal.transparent,@"Crystal input descriptor unchanged");
         check(!album.transparent && !native.transparent && !glassAlbum.transparent,@"original descriptors not mutated");
     }
     CWTestResult *clear=CWTestPatchMode(original,CWTestResult.class,CWTestDescriptor.class,CWTestControl.class,1);

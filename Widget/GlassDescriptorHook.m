@@ -73,7 +73,8 @@ static NSInteger CWDescriptorMode(id obj, Class descriptorClass, Class controlCl
         [value isEqualToString:@"ClearWidgetAlbumGlassOval"] ||
         [value isEqualToString:@"ClearWidgetMedium04Glass"] ||
         [value isEqualToString:@"ClearWidgetMedium04Blur"]) return CWAppearanceBlur;
-    if ([value isEqualToString:@"ClearWidgetMedium04Clear"]) return CWAppearanceClear;
+    if ([value isEqualToString:@"ClearWidgetMedium04Clear"] ||
+        [value isEqualToString:@"ClearWidgetCrystalMedium"]) return CWAppearanceClear;
     if ([value isEqualToString:CWAlbumKind] || [value isEqualToString:@"ClearWidgetNative"]) return CWAppearanceClear;
     return [value isEqualToString:CWKind] ? requested : CWAppearanceSystem;
 }

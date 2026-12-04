@@ -299,11 +299,18 @@ private struct OriginalImage: View {
 
 private struct ClearView: View {
     let entry: Entry
+    var crystal = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         GeometryReader { geometry in
             let s = min(geometry.size.width / 1480, geometry.size.height / 708)
             ZStack(alignment: .topLeading) {
+                if crystal {
+                    CrystalSurface(alpha: entry.configuration.mediumBackgroundOpacity.fraction)
+                        .frame(width: 1480 * s, height: 708 * s)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
                 // This asset retains the original 20% alpha tint and border. iOS owns the outer glass.
                 OriginalImage(name: "OriginalFrame", alpha: entry.configuration.mediumBackgroundOpacity.fraction)
                     .frame(width: 1480 * s, height: 708 * s)
@@ -800,6 +807,41 @@ private struct NativeClearWidget: Widget {
     }
 }
 
+// Static RGBA optics over the real native Clear background; no wallpaper sampling.
+private struct CrystalSurface: View {
+    let alpha: Double
+    var body: some View {
+        if let url = Bundle.main.url(forResource: "CrystalMediumSurface", withExtension: "png"),
+           let image = UIImage(contentsOfFile: url.path) {
+            Image(uiImage: image)
+                .resizable()
+                .widgetAccentedRenderingMode(.fullColor)
+                .opacity(alpha)
+        } else {
+            Color.clear
+        }
+    }
+}
+
+// Medium original only; no effect on existing widget kinds or appearance preferences.
+private struct CrystalMediumWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "ClearWidgetCrystalMedium", intent: ClearConfiguration.self, provider: Provider()) { entry in
+            ClearView(entry: crystalEntry(entry), crystal: true)
+        }
+        .configurationDisplayName("Clear Medium · Crystal")
+        .description("Medium original con cristal transparente y relieve óptico.")
+        .supportedFamilies([.systemMedium])
+        .contentMarginsDisabled()
+        .containerBackgroundRemovable(true)
+    }
+    private func crystalEntry(_ entry: Entry) -> Entry {
+        var copy = entry
+        copy.forceNativeClear = true
+        return copy
+    }
+}
+
 @main
 struct ClearWidgetBundle: WidgetBundle {
     init() { CWInstallGlassDescriptorHook() }
@@ -812,5 +854,6 @@ struct ClearWidgetBundle: WidgetBundle {
         Medium04GlassWidget()
         Medium04BlurWidget()
         NativeClearWidget()
+        CrystalMediumWidget()
     }
 }
