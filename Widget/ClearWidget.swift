@@ -304,17 +304,21 @@ private struct ClearView: View {
     var body: some View {
         GeometryReader { geometry in
             let s = min(geometry.size.width / 1480, geometry.size.height / 708)
-            ZStack(alignment: .topLeading) {
+            ZStack {
                 if crystal {
+                    // Cover the host bounds without drawing an outer corner or border.
                     CrystalSurface(alpha: entry.configuration.mediumBackgroundOpacity.fraction)
-                        .frame(width: 1480 * s, height: 708 * s)
+                        .frame(width: geometry.size.width, height: geometry.size.height)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
-                // This asset retains the original 20% alpha tint and border. iOS owns the outer glass.
-                OriginalImage(name: "OriginalFrame", alpha: entry.configuration.mediumBackgroundOpacity.fraction)
-                    .frame(width: 1480 * s, height: 708 * s)
-                    .transition(.identity)
+                ZStack(alignment: .topLeading) {
+                    if !crystal {
+                        // Preserve the original artwork in every non-Crystal instance.
+                        OriginalImage(name: "OriginalFrame", alpha: entry.configuration.mediumBackgroundOpacity.fraction)
+                            .frame(width: 1480 * s, height: 708 * s)
+                            .transition(.identity)
+                    }
                 ZStack {
                     panel(s: s)
                         .id(entry.page)
@@ -329,8 +333,10 @@ private struct ClearView: View {
                     .position(x: 1334.5 * s, y: 352 * s)
                     .transition(.identity)
             }
-            .frame(width: 1480 * s, height: 708 * s)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(width: 1480 * s, height: 708 * s)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
         }
         .foregroundStyle(.white)
         .containerBackground(for: .widget) { entry.appearance == .system ? Color.black.opacity(0.12 * entry.configuration.mediumBackgroundOpacity.fraction) : Color.clear }
@@ -807,7 +813,7 @@ private struct NativeClearWidget: Widget {
     }
 }
 
-// Static RGBA optics over the real native Clear background; no wallpaper sampling.
+// Full-bleed pearl RGBA surface replaces the old frame for Crystal only.
 private struct CrystalSurface: View {
     let alpha: Double
     var body: some View {
@@ -830,7 +836,7 @@ private struct CrystalMediumWidget: Widget {
             ClearView(entry: crystalEntry(entry), crystal: true)
         }
         .configurationDisplayName("Clear Medium · Crystal")
-        .description("Medium original con cristal transparente y relieve óptico.")
+        .description("Medium original con superficie perlada translúcida y reflejos suaves.")
         .supportedFamilies([.systemMedium])
         .contentMarginsDisabled()
         .containerBackgroundRemovable(true)

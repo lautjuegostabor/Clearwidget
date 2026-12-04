@@ -7,8 +7,8 @@ settings:
   base:
     SWIFT_VERSION: '5.0'
     SWIFT_INCLUDE_PATHS: '$(inherited) $(PROJECT_DIR)/Native/AppearanceNotify/include'
-    MARKETING_VERSION: '0.5.34'
-    CURRENT_PROJECT_VERSION: '40'
+    MARKETING_VERSION: '0.5.35'
+    CURRENT_PROJECT_VERSION: '41'
     CODE_SIGNING_ALLOWED: 'NO'
 targets:
   ClearWidget:
@@ -44,8 +44,8 @@ targets:
         CFBundleDevelopmentRegion: es
         INAlternativeAppNames:
           - INAlternativeAppName: ClearWidget
-        CFBundleShortVersionString: "0.5.34"
-        CFBundleVersion: "40"
+        CFBundleShortVersionString: "0.5.35"
+        CFBundleVersion: "41"
         NSLocationWhenInUseUsageDescription: "ClearWidget usa tu ubicación solo para consultar el clima del lugar donde estés."
         NSPhotoLibraryUsageDescription: "Elegí un álbum de Fotos para mostrarlo de manera local en tu widget."
         UILaunchScreen: {}
@@ -76,8 +76,8 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: "\u2800"
-        CFBundleShortVersionString: "0.5.34"
-        CFBundleVersion: "40"
+        CFBundleShortVersionString: "0.5.35"
+        CFBundleVersion: "41"
         NSPhotoLibraryUsageDescription: "El widget muestra las fotos del álbum que elegiste."
         UIAppFonts: [Dosis-Bold.ttf]
         NSWidgetWantsLocation: true
