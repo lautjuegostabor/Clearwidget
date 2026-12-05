@@ -308,11 +308,18 @@ jobs:
           assert b'glassEffect' in extension, "SwiftUI native probe missing"
           print("Native descriptor adapter and SwiftUI probe present in extension; reload present in host")
           PY
+          # A verified reference must be provided privately if the exact files are not already staged.
+          if [ -n "${CW_ALBUM_REFERENCE_IPA:-}" ]; then
+            python3 Tools/verify_album_resources.py "$ext" --reference "$CW_ALBUM_REFERENCE_IPA"
+          else
+            python3 Tools/verify_album_resources.py "$ext"
+          fi
           python3 Tools/check_shortcut_metadata.py "$app" "$ext"
           mkdir -p Payload
           cp -R "$app" Payload/
           zip -qry ClearWidget-v0.5.35.ipa Payload
           unzip -t ClearWidget-v0.5.35.ipa
+          python3 Tools/verify_album_resources.py ClearWidget-v0.5.35.ipa
       - uses: actions/upload-artifact@v4
         with:
           name: ClearWidget-v0.5.35
