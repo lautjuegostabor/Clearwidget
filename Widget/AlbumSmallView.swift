@@ -252,34 +252,55 @@ struct AlbumSmallView: View {
             // photo zone and the gap between the labels both open Photos.
             // No nested buttons or shared default widget URL.
             VStack(spacing: 0) {
-                action(shortcut, label: "Abrir Fotos") {
-                    Color.clear.frame(width: 260*s, height: 174*s)
+                if clockOval {
+                    HStack(spacing: 0) {
+                        action(clockShortcut, label: "Abrir Reloj") {
+                            ZStack {
+                                Color.clear
+                        // One fixed, centered capsule and one text layout of identical size.
+                        // Native live-date text otherwise inherits a leading paragraph alignment
+                        // when WidgetKit redraws proportional digits.
+                        ZStack(alignment: .center) {
+                            Image(uiImage: AlbumFrameArt.clockCapsule)
+                                .resizable()
+                                .widgetAccentedRenderingMode(.fullColor)
+                                .frame(width: 80*s, height: 37*s)
+                                .accessibilityHidden(true)
+                            Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "es_AR")))
+                                .font(AlbumTypography.font(26*s))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
+                                .multilineTextAlignment(.center)
+                                .frame(width: 80*s, height: 37*s, alignment: .center)
+                        }
+                        .frame(width: 80*s, height: 37*s, alignment: .center)
+                        .position(x: 61*s, y: 55*s)
+
+                            }
+                            .frame(width: 112*s, height: 86*s)
+                        }
+                        action(shortcut, label: "Abrir Fotos") {
+                            Color.clear.frame(width: 148*s, height: 86*s)
+                        }
+                    }
+                    action(shortcut, label: "Abrir Fotos") {
+                        Color.clear.frame(width: 260*s, height: 88*s)
+                    }
+                } else {
+                    action(shortcut, label: "Abrir Fotos") {
+                        Color.clear.frame(width: 260*s, height: 174*s)
+                    }
                 }
                 HStack(spacing: 0) {
-                    action(clockShortcut, label: "Abrir Reloj") {
-                        ZStack {
-                            Color.clear
-                            if clockOval {
-                                // One fixed, centered capsule and one text layout of identical size.
-                                // Native live-date text otherwise inherits a leading paragraph alignment
-                                // when WidgetKit redraws proportional digits.
-                                ZStack(alignment: .center) {
-                                    Image(uiImage: AlbumFrameArt.clockCapsule)
-                                        .resizable()
-                                        .widgetAccentedRenderingMode(.fullColor)
-                                        .frame(width: 80*s, height: 37*s)
-                                        .accessibilityHidden(true)
-                                    Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "es_AR")))
-                                        .font(AlbumTypography.font(26*s))
-                                        .foregroundStyle(.white)
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.85)
-                                        .multilineTextAlignment(.center)
-                                        .frame(width: 80*s, height: 37*s, alignment: .center)
-                                }
-                                .frame(width: 80*s, height: 37*s, alignment: .center)
-                                .position(x: 61*s, y: 31*s)
-                            } else {
+                    if clockOval {
+                        action(shortcut, label: "Abrir Fotos") {
+                            Color.clear.frame(width: 112*s, height: 86*s)
+                        }
+                    } else {
+                        action(clockShortcut, label: "Abrir Reloj") {
+                            ZStack {
+                                Color.clear
                                 Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "es_AR")))
                                     .font(AlbumTypography.font(30*s))
                                     .foregroundStyle(.white)
@@ -290,8 +311,8 @@ struct AlbumSmallView: View {
                                     .shadow(color: .black.opacity(0.45), radius: 4*s, x: 0, y: 1*s)
                                     .position(x: 71.5*s, y: 31*s)
                             }
+                            .frame(width: 112*s, height: 86*s)
                         }
-                        .frame(width: 112*s, height: 86*s)
                     }
                     action(shortcut, label: "Abrir Fotos") {
                         Color.clear.frame(width: 54*s, height: 86*s)

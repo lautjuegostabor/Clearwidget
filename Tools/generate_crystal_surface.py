@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Crystal v5: exact original Medium details and 15% darker base composite."""
+"""Crystal v6: exact original Medium details and 15% darker base composite."""
 import argparse, hashlib
 from pathlib import Path
 import numpy as np
@@ -28,7 +28,7 @@ def build(frame_path,output):
     coverage=np.asarray(Image.fromarray(coverage).transform((W,H),Image.Transform.AFFINE,affine,resample=Image.Resampling.BILINEAR),dtype=float)/51
     coverage=np.clip(coverage,0,1)
     y,x=np.mgrid[0:H,0:W]; u=x/(W-1); v=y/(H-1)
-    a=.30+.075*coverage
+    a=.10+.025*coverage
     prem=a[...,None]*np.array([173,177,182],dtype=float)
     def over(rgb,strength):
         nonlocal a,prem
@@ -36,8 +36,8 @@ def build(frame_path,output):
         prem=np.array(rgb)*strength[...,None]+prem*(1-strength[...,None])
         a=strength+a*(1-strength)
     over((0,0,0),.15)
-    # Local charcoal-blue tint only within the original inset, before highlights.
-    over((19,27,36),.20*coverage)
+    # Local neutral attenuation only within the original inset, before highlights.
+    over((0,0,0),.15*coverage)
     top=np.exp(-((v-.015)/.125)**2)*(.34+.66*np.exp(-((u-.23)/.50)**2))
     left=np.exp(-(u/.055)**2)*np.exp(-((v-.22)/.55)**2)
     lower=np.exp(-((1-v)/.095)**2)*(.40+.60*u)
@@ -45,13 +45,13 @@ def build(frame_path,output):
     over((218,227,237),.047*lower)
     rgba=np.concatenate([np.rint(prem/a[...,None]),np.rint(a[...,None]*255)],axis=-1).clip(0,255).astype(np.uint8)
     surface=Image.fromarray(rgba)
-    assert surface.getpixel((610,354))[3] in range(145,150)
-    assert surface.getpixel((150,350))[3] in range(145,151)
+    assert surface.getpixel((610,354))[3] in range(93,99)
+    assert surface.getpixel((150,350))[3] in range(93,100)
     surface.alpha_composite(outline); surface.alpha_composite(rail)
     surface.save(output,optimize=True)
     assert rail.getpixel((round(740+(1334-740)/k),350))[3]==0
     assert rail.getbbox() and outline.getbbox()
-    print('Crystal v5:',surface.size,surface.mode)
+    print('Crystal v6:',surface.size,surface.mode)
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('output');p.add_argument('--frame',type=Path,default=Path('OriginalAssets/IMG_6090.png'));a=p.parse_args()
