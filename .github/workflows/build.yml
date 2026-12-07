@@ -277,7 +277,9 @@ jobs:
           test -f "$app/ClearWidget"
           test -f "$ext/ClearWidgetExtension"
           python3 Tools/fetch_medium04.py "$ext"
-          python3 Tools/generate_crystal_surface.py "$ext/CrystalMediumSurface.png"
+          python3 -m venv /tmp/cw-crystal-tools
+          /tmp/cw-crystal-tools/bin/pip install 'numpy>=2,<3' 'Pillow>=11,<13'
+          /tmp/cw-crystal-tools/bin/python Tools/generate_crystal_surface.py "$ext/CrystalMediumSurface.png" --frame "${CW_ORIGINAL_FRAME:-OriginalAssets/IMG_6090.png}"
           test -s "$ext/CrystalMediumSurface.png"
           cp /tmp/clearwidget-original-Assets.car "$ext/Assets.car"
           cmp /tmp/clearwidget-original-Assets.car "$ext/Assets.car"
