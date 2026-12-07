@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Crystal v3: exact original Medium details and 20% darker base composite."""
+"""Crystal v4: exact original Medium details and 15% darker base composite."""
 import argparse, hashlib
 from pathlib import Path
 import numpy as np
@@ -13,8 +13,8 @@ def build(frame_path,output):
     assert frame.size==(W,H) and hashlib.sha256(frame.tobytes()).hexdigest()==FRAME_HASH
     art=np.array(frame)
     panel=art.copy(); panel[:,1200:]=0
-    panel[:,:,3]=np.rint(panel[:,:,3].astype(float)*panel[:,:,0]/255).astype(np.uint8)
-    panel[:,:,:3]=255
+    panel[:,:,3]=np.rint(np.clip(panel[:,:,3].astype(float)*panel[:,:,0]/255*3.25,0,255)).astype(np.uint8)
+    panel[:,:,:3]=(20,23,27)
     rail=art.copy(); rail[:,:1200]=0
     # Keep original metal and shadow, with 2px overlap under existing live keys.
     rail[101:603,1250:1419]=0
@@ -35,7 +35,7 @@ def build(frame_path,output):
         strength=np.broadcast_to(strength,(H,W))
         prem=np.array(rgb)*strength[...,None]+prem*(1-strength[...,None])
         a=strength+a*(1-strength)
-    over((0,0,0),.20)
+    over((0,0,0),.15)
     top=np.exp(-((v-.015)/.125)**2)*(.34+.66*np.exp(-((u-.23)/.50)**2))
     left=np.exp(-(u/.055)**2)*np.exp(-((v-.22)/.55)**2)
     lower=np.exp(-((1-v)/.095)**2)*(.40+.60*u)
@@ -43,13 +43,13 @@ def build(frame_path,output):
     over((218,227,237),.047*lower)
     rgba=np.concatenate([np.rint(prem/a[...,None]),np.rint(a[...,None]*255)],axis=-1).clip(0,255).astype(np.uint8)
     surface=Image.fromarray(rgba)
-    assert surface.getpixel((610,354))[3] in range(126,130)
-    assert surface.getpixel((150,350))[3] in range(126,131)
+    assert surface.getpixel((610,354))[3] in range(118,122)
+    assert surface.getpixel((150,350))[3] in range(118,123)
     surface.alpha_composite(outline); surface.alpha_composite(rail)
     surface.save(output,optimize=True)
     assert rail.getpixel((round(740+(1334-740)/k),350))[3]==0
     assert rail.getbbox() and outline.getbbox()
-    print('Crystal v3:',surface.size,surface.mode)
+    print('Crystal v4:',surface.size,surface.mode)
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('output');p.add_argument('--frame',type=Path,default=Path('OriginalAssets/IMG_6090.png'));a=p.parse_args()
