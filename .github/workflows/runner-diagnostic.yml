@@ -1,0 +1,27 @@
+name: Diagnostic - standard runner availability
+on:
+  push:
+    branches: [diagnostic-runner-acquisition-20261208]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  probe:
+    name: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, macos-26, xcode-27]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 3
+    steps:
+      - name: Verify allocation and installed SDK
+        shell: bash
+        run: |
+          echo "Runner acquired"
+          uname -a
+          if command -v xcodebuild >/dev/null 2>&1; then
+            sw_vers
+            ls -d /Applications/Xcode*.app || true
+            xcodebuild -version
+            xcodebuild -showsdks
+          fi
