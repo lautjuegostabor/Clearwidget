@@ -1,0 +1,317 @@
+workflows:
+  clearwidget-42:
+    name: ClearWidget 0.5.36 Build 42
+    instance_type: mac_mini_m2
+    max_build_duration: 20
+    environment:
+      xcode: 27.2
+      groups:
+        - clearwidget_assets
+    scripts:
+      - name: "Confirm Xcode 27.2 and iOS SDK"
+        script: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -version | grep -E '^Xcode 27\.2(\.|$)'
+          xcrun --sdk iphoneos --show-sdk-version
+      - name: "Install XcodeGen"
+        script: |
+          brew install xcodegen
+      - name: "Audit native glass descriptor adapter (macOS mocks and iOS SDK syntax)"
+        script: |
+          set -euo pipefail
+          xcrun --sdk macosx clang -fobjc-arc -fblocks -DCW_GLASS_TESTING=1 -Wall -Wextra -framework Foundation Widget/GlassDescriptorHook.m Tests/GlassDescriptorTests.m -o /tmp/cw-glass-tests
+          /tmp/cw-glass-tests
+          xcrun --sdk iphoneos clang -arch arm64 -miphoneos-version-min=27.0 -fobjc-arc -fblocks -fapplication-extension -fsyntax-only -Wall -Wextra Widget/GlassDescriptorHook.m
+      - name: "Check host ChronoServices adapter syntax"
+        script: |
+          set -euo pipefail
+          xcrun --sdk iphoneos clang -arch arm64 -miphoneos-version-min=27.0 -fobjc-arc -fblocks -fsyntax-only -Wall -Wextra App/DescriptorReload.m
+      - name: "Test appearance delivery states and stale receipts"
+        script: |
+          set -euo pipefail
+          xcrun swiftc -swift-version 5 Widget/AppearanceState.swift Tests/AppearanceStateTests.swift -o /tmp/cw-appearance-tests
+          /tmp/cw-appearance-tests
+          python3 - <<'PY'
+          from pathlib import Path
+          panel=Path('App/WidgetAppearancePanel.swift').read_text()
+          assert 'Button(intent:' not in panel
+          assert '.contentShape(Rectangle())' in panel
+          assert 'selected = mode' in panel
+          assert 'try AppearancePreference.select(mode)' in panel
+          assert 'catch {' in panel
+          print('Native app controls and error path verified in source')
+          PY
+      - name: "Verify appearance IPC across two independent macOS processes"
+        script: |
+          set -euo pipefail
+          xcrun --sdk macosx clang -fsyntax-only -Wall -Wextra -Werror -I Native/AppearanceNotify/include Tests/AppearanceNotifySDKProbe.c
+          xcrun --sdk iphoneos clang -arch arm64 -miphoneos-version-min=27.0 -fapplication-extension -fsyntax-only -Wall -Wextra -Werror -I Native/AppearanceNotify/include Tests/AppearanceNotifySDKProbe.c
+          xcrun --sdk iphoneos swiftc -swift-version 5 -target arm64-apple-ios27.0 -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -I Native/AppearanceNotify/include -typecheck Widget/AppearanceState.swift Widget/AppearanceNotify.swift Tests/AppearanceNotifyTests.swift
+          xcrun swiftc -swift-version 5 -I Native/AppearanceNotify/include Widget/AppearanceState.swift Widget/AppearanceNotify.swift Tests/AppearanceNotifyTests.swift -o /tmp/cw-notify-tests
+          marker="$(mktemp -d)/ready"
+          scope="com.clearwidget.citest.$(uuidgen)"
+          /tmp/cw-notify-tests producer "$scope" "$marker" &
+          producer=$!
+          trap 'kill "$producer" 2>/dev/null || true' EXIT
+          for i in {1..100}; do
+            test ! -f "$marker" || break
+            sleep 0.05
+          done
+          test -f "$marker"
+          /tmp/cw-notify-tests consumer "$scope" "$marker"
+          wait "$producer"
+          trap - EXIT
+          grep -q 'ShortcutBridge.appearanceRequest' Widget/AppearancePreference.swift
+          grep -q 'AppearanceNotifyBus.shared().readRequest' Widget/AppearancePreference.swift
+      - name: "Preflight appearance and host Swift syntax"
+        script: |
+          set -euo pipefail
+          xcrun swiftc -frontend -parse -I Native/AppearanceNotify/include Widget/AppearanceState.swift Widget/AppearanceNotify.swift Widget/AppearancePreference.swift App/WidgetAppearancePanel.swift App/ClearWidgetApp.swift Widget/ShortcutBridge.swift
+      - name: "Test weather cache and forecast selection"
+        script: |
+          set -euo pipefail
+          xcrun swiftc -swift-version 5 Widget/WeatherService.swift Widget/WidgetLocation.swift Widget/AppleWeatherInput.swift Widget/GlassSmallForecast.swift Widget/ActivityData.swift Widget/ShortcutReceipt.swift Tests/WeatherTests.swift -o /tmp/clearwidget-weather-tests
+          /tmp/clearwidget-weather-tests
+      - name: "Test Widgy geometry for every minute of the day"
+        script: |
+          set -euo pipefail
+          xcrun swiftc -swift-version 5 Widget/Medium04Geometry.swift Tests/Medium04GeometryTests.swift -o /tmp/cw-medium04-geometry-tests
+          /tmp/cw-medium04-geometry-tests
+      - name: "Test album weather conditions and rotation"
+        script: |
+          set -euo pipefail
+          xcrun swiftc -swift-version 5 Widget/AlbumWeatherGlyph.swift Widget/AlbumSchedule.swift Tests/AlbumWeatherTests.swift -o /tmp/cw-album-tests
+          /tmp/cw-album-tests
+          python3 - <<'PY'
+          from pathlib import Path
+          source=Path('Widget/AlbumSmallView.swift').read_text()
+          config=Path('Widget/AlbumConfiguration.swift').read_text()
+          widget=Path('Widget/ClearWidget.swift').read_text()
+          assert 'format.opaque = false' in source
+          assert 'alpha: CGFloat(fraction)' in source
+          assert '.position(x: 130*s, y: 130*s)' in source
+          assert 'ClearWidgetAlbum' in widget
+          assert 'DedicatedAlbumWidget()' in widget
+          assert 'RunSystemShortcutIntent(shortcut: shortcut)' in source
+          assert 'let side: CGFloat = 248*s' in source
+          assert 'let photoInset: CGFloat = 6*s' in source
+          assert 'let innerWidth: CGFloat = 5.5*s' in source
+          assert 'alpha: CGFloat(outer)' in source and 'alpha: CGFloat(inner)' in source
+          assert '30.0/255, green: 34.0/255, blue: 42.0/255' in source
+          assert '26.0/255, green: 27.0/255, blue: 33.0/255' in source
+          assert '.clipShape(photoPath)' in source
+          assert widget.count('outerOpacity: entry.configuration.albumOuterOpacity.fraction') == 2
+          assert widget.count('innerOpacity: entry.configuration.albumInnerOpacity.fraction') == 4
+          assert 'NativeClearWidget()' in widget
+          assert 'CrystalMediumWidget()' in widget
+          assert 'kind: "ClearWidgetCrystalMedium"' in widget
+          assert 'ClearView(entry: crystalEntry(entry), crystal: true)' in widget
+          assert 'if !crystal {' in widget
+          assert '.frame(width: geometry.size.width, height: geometry.size.height)' in widget
+          assert 'AlbumGlassWidget()' in widget
+          assert 'AlbumGlassOvalWidget()' in widget
+          assert 'clockOval: true' in widget
+          assert 'AlbumTypography.font(26*s)' in source
+          assert 'CGSize(width: 80, height: 37)' in source
+          assert '.multilineTextAlignment(.center)' in source
+          assert '.frame(width: 80*s, height: 37*s, alignment: .center)' in source
+          assert '.position(x: 61*s, y: 55*s)' in source
+          assert 260 - (174 + 31) == 55
+          assert 86 + 88 + 86 == 260 and 112 + 148 == 260
+          assert 'if clockOval {' in source
+          medium04=Path('Widget/Medium04Widget.swift').read_text()
+          for variant in ('Clear','Glass','Blur'):
+              assert f'Medium04{variant}Widget()' in widget
+              assert f'kind: "ClearWidgetMedium04{variant}"' in medium04
+          for parameter in ('backgroundOpacity','imageOpacity','buttonOpacity'):
+              assert f'var {parameter}: AlbumOpacity' in medium04
+          assert 'fraction: c.buttonOpacity.fraction' in medium04
+          assert 'fraction: 0.20 * c.imageOpacity.fraction' in medium04
+          assert 'fraction: c.imageOpacity.fraction' in medium04
+          assert 'Medium04Geometry.indicatorCenter(minute: minute)' in medium04
+          assert 'Medium04Geometry.fillWidth(minute: minute)' in medium04
+          assert 'dateString("dd EEEE")' in medium04
+          assert 'dateString("HH")' in medium04 and 'dateString("mm")' in medium04
+          assert 'dates.map { date in' in medium04
+          assert 'var clock: SystemShortcut?' in medium04
+          assert 'case .clock: return entry.configuration.clock' in medium04
+          assert 'case .day, .month: return entry.configuration.calendar' in medium04
+          assert 'case .weather: return entry.configuration.weather' in medium04
+          assert 'case .neutral: return nil' in medium04
+          assert 'Medium04Geometry.tapRegions(minute: minute)' in medium04
+          assert 'Button(intent: StayOnGlassSmall())' in medium04
+          assert '.fill(.ultraThinMaterial)' in medium04
+          assert 'ForecastDisk.cached(at: now)' in medium04
+          assert 'kind: "ClearWidgetAlbumGlass"' in widget
+          assert 'if outer > 0 {' in source
+          glassConfig=widget.split('struct AlbumGlassConfiguration: WidgetConfigurationIntent',1)[1].split('private struct AlbumGlassProvider',1)[0]
+          glassView=widget.split('private struct AlbumGlassWidget: Widget',1)[1].split('// Opt-in variant:',1)[0]
+          assert 'var albumOuterOpacity' not in glassConfig
+          assert 'c.albumOuterOpacity = .zero' in glassConfig
+          assert 'outerOpacity: 0' in glassView
+          assert 'appearance: .liquidGlass' in glassView
+          assert 'var albumInnerOpacity' in glassConfig
+          assert 'var albumOpacity' in glassConfig
+          assert 'copy.forceNativeClear = true' in widget
+          assert 'OriginalImage(name: "OriginalFrame", alpha: entry.configuration.mediumBackgroundOpacity.fraction)' in widget
+          assert 'NavigationRail(active: entry.page, s: s, alpha: entry.configuration.mediumButtonOpacity.fraction)' in widget
+          assert 'OriginalImage(name: "OriginalHome", alpha: imageAlpha)' in widget
+          assert 'OriginalImage(name: "TodayRed", alpha: imageAlpha)' in widget
+          assert 'OriginalImage(name: asset, alpha: imageAlpha)' in widget
+          assert 'context.drawPath(using: .eoFill)' in source
+          assert 'context.addRect(bounds)' in source
+          assert 'context.addPath(photoPath.cgPath)' in source
+          assert 'CGSize(width: side, height: side)' in source
+          assert 'AlbumTypography.font(30*s)' in source
+          assert '.position(x: 71.5*s, y: 31*s)' in source
+          assert 'action(clockShortcut, label: "Abrir Reloj")' in source
+          assert 'action(weatherShortcut, label: "Abrir Clima")' in source
+          assert 'clock.fill' not in source
+          assert widget.count('clockShortcut: entry.configuration.albumClockAction') == 4
+          assert widget.count('weatherShortcut: entry.configuration.albumWeatherAction') == 4
+          assert '174*s' in source and '86*s' in source
+          assert 174 + 86 == 260 and 112 + 54 + 94 == 260
+          assert 'Button(intent: StayOnGlassSmall())' in source
+          assert widget.count('AlbumPhotoAlpha.apply(await AlbumPhotoSource.image') == 3
+          assert all(f'= "{v} %"' in config or f': "{v} %"' in config for v in range(0,101,5))
+          print('Alpha, action and opacity integration verified in source')
+          PY
+          xcrun swiftc -frontend -parse Widget/AlbumConfiguration.swift Widget/AlbumSmallView.swift App/AlbumPermissionPanel.swift Widget/ClearWidget.swift Widget/Medium04Widget.swift
+      - name: "Test weather shortcut clipboard recipe"
+        script: |
+          set -euo pipefail
+          xcrun swiftc -swift-version 5 App/WeatherShortcutRecipe.swift Tests/WeatherShortcutRecipeTests.swift -o /tmp/clearwidget-recipe-tests
+          /tmp/clearwidget-recipe-tests
+      - name: "Test interaction fast path"
+        script: |
+          set -euo pipefail
+          xcrun swiftc -swift-version 5 Widget/WidgetInteraction.swift Tests/InteractionTests.swift -o /tmp/clearwidget-interaction-tests
+          /tmp/clearwidget-interaction-tests
+      - name: "Test signing control state matrix"
+        script: |
+          set -euo pipefail
+          xcrun swiftc -swift-version 5 App/SigningControls.swift Tests/SigningControlsTests.swift -o /tmp/clearwidget-signing-controls-tests
+          /tmp/clearwidget-signing-controls-tests
+      - name: "Retrieve verified artwork from successful build 14"
+        script: |
+          set -euo pipefail
+          : "${CW_GITHUB_READ_TOKEN:?Configure a GitHub fine-grained read-only Actions token in the clearwidget_assets group}"
+          mkdir -p /tmp/clearwidget-artwork-base
+          curl --fail --silent --show-error --location --max-time 120 -H "Authorization: Bearer $CW_GITHUB_READ_TOKEN" -H 'Accept: application/vnd.github+json' 'https://api.github.com/repos/lautjuegostabor/Clearwidget/actions/artifacts/15085275686/zip' -o /tmp/cw-artwork.zip
+          unzip -q /tmp/cw-artwork.zip -d /tmp/clearwidget-artwork-base
+      - name: "Verify and extract unchanged asset catalog"
+        script: |
+          python3 - <<'PY'
+          import hashlib, pathlib, zipfile
+          ipa = pathlib.Path('/tmp/clearwidget-artwork-base/ClearWidget-v0.5.8.ipa')
+          assert hashlib.sha256(ipa.read_bytes()).hexdigest() == '541c4528c874569b03d716dae14e1bb47243c27430660c38ca62f006975d403c'
+          with zipfile.ZipFile(ipa) as z:
+              data = z.read('Payload/ClearWidget.app/PlugIns/ClearWidgetExtension.appex/Assets.car')
+          assert hashlib.sha256(data).hexdigest() == 'f8b9aa563c7565e16d4a65201c5aeff314d5099b4581551bf038b322d282a2e2'
+          pathlib.Path('/tmp/clearwidget-original-Assets.car').write_bytes(data)
+          # Same exact 354px geometry emitted by Tools/generate_assets.py.
+          cut = round(354 * 1000 / 1600)
+          pathlib.Path('Widget/Small21BandGeometry.swift').write_text(
+              "import CoreGraphics\nenum Small21BandGeometry {\n"
+              f"    static let upperHeight: CGFloat = {1600*cut/354:.12f}\n"
+              "}\n")
+          PY
+      - name: "Check live ECMWF response"
+        script: |
+          (
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 15 --get 'https://api.open-meteo.com/v1/forecast' \
+            --data-urlencode 'latitude=-31.4167' --data-urlencode 'longitude=-64.1833' \
+            --data-urlencode 'models=ecmwf_ifs' --data-urlencode 'current=temperature_2m,weather_code,is_day' \
+            --data-urlencode 'hourly=temperature_2m,weather_code,is_day' --data-urlencode 'forecast_days=3' \
+            --data-urlencode 'timezone=America/Argentina/Cordoba' --data-urlencode 'timeformat=unixtime' -o /tmp/forecast.json
+          python3 - <<'PY'
+          import json
+          x=json.load(open('/tmp/forecast.json'))
+          h=x['hourly']
+          assert len(h['time']) >= 48
+          assert all(len(h[k])==len(h['time']) for k in ['temperature_2m','weather_code','is_day'])
+          assert isinstance(h['time'][0],int) and any(v is not None for v in h['temperature_2m'])
+          assert isinstance(x['current']['time'],int)
+          print('ECMWF response schema verified')
+          PY
+          ) || echo 'Non-blocking forecast check failed'
+      - name: "Install native Rust toolchain"
+        script: |
+          set -euo pipefail
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-apple-ios
+      - name: "Build pinned ClearSign static library"
+        script: |
+          bash Tools/build_clearsign.sh
+      - name: "Generate project and build"
+        script: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -showsdks
+          xcodegen generate
+          xcodebuild -project ClearWidget.xcodeproj -scheme ClearWidget -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: "Verify and package unsigned IPA"
+        script: |
+          set -euo pipefail
+          app=build/Build/Products/Release-iphoneos/ClearWidget.app
+          ext="$app/PlugIns/ClearWidgetExtension.appex"
+          test -f "$app/ClearWidget"
+          test -f "$ext/ClearWidgetExtension"
+          python3 Tools/fetch_medium04.py "$ext"
+          python3 -m venv /tmp/cw-crystal-tools
+          /tmp/cw-crystal-tools/bin/pip install 'numpy>=2,<3' 'Pillow>=11,<13'
+          frame="${CW_ORIGINAL_FRAME:-OriginalAssets/IMG_6090.png}"
+          if [ ! -f "$frame" ]; then
+            mkdir -p OriginalAssets
+            curl --fail --silent --show-error --location --max-time 40 'https://widgy.fra1.digitaloceanspaces.com/images/7R3g3RfRAH2QLb7w8jh8ZKA167WGOrAkHm7UoQYy.png' -o "$frame"
+          fi
+          /tmp/cw-crystal-tools/bin/python Tools/generate_crystal_surface.py "$ext/CrystalMediumSurface.png" --frame "$frame"
+          test -s "$ext/CrystalMediumSurface.png"
+          cp /tmp/clearwidget-original-Assets.car "$ext/Assets.car"
+          cmp /tmp/clearwidget-original-Assets.car "$ext/Assets.car"
+          test "$(shasum -a 256 "$ext/Assets.car" | cut -d' ' -f1)" = f8b9aa563c7565e16d4a65201c5aeff314d5099b4581551bf038b322d282a2e2
+          /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' "$ext/Info.plist" | grep -Fx com.apple.widgetkit-extension
+          python3 - "$app" "$ext" <<'PY'
+          import sys, plistlib, pathlib
+          for path, bundle in zip(sys.argv[1:], ["com.clearwidget.app", "com.clearwidget.app.widget"]):
+              p = plistlib.loads((pathlib.Path(path) / "Info.plist").read_bytes())
+              assert p["CFBundleIdentifier"] == bundle, p
+              assert p["CFBundleShortVersionString"] == "0.5.36", p
+              assert p["CFBundleVersion"] == "42", p
+              assert p["CFBundleDisplayName"] == chr(0x2800), p
+              assert p["NSPhotoLibraryUsageDescription"], p
+          widget = plistlib.loads((pathlib.Path(sys.argv[2]) / "Info.plist").read_bytes())
+          assert "Dosis-Bold.ttf" in widget.get("UIAppFonts", [])
+          print("Verified bundle IDs, Photos permissions, registered font filename, versions")
+          PY
+          python3 - "$ext/ClearWidgetExtension" "$app/ClearWidget" <<'PY'
+          import pathlib,sys
+          extension,host=(pathlib.Path(p).read_bytes() for p in sys.argv[1:])
+          for marker in (b'getAllCurrentDescriptorsWithCompletion:', b'getCurrentDescriptorsWithCompletion:', b'setPreferredBackgroundStyle:', b'CWGlassArchiveDelegate', b'CWGlassResultArchiver'):
+              assert marker in extension, marker
+              assert marker not in host, ("adapter leaked into host", marker)
+          for marker in (b'reloadDescriptorsForContainerBundleIdentifier:completion:',):
+              assert marker in host, marker
+              assert marker not in extension, marker
+          assert b'glassEffect' in extension, "SwiftUI native probe missing"
+          print("Native descriptor adapter and SwiftUI probe present in extension; reload present in host")
+          PY
+          python3 Tools/check_shortcut_metadata.py "$app" "$ext"
+          mkdir -p Payload
+          cp -R "$app" Payload/
+          if [ -n "${CW_ALBUM_REFERENCE_IPA:-}" ]; then
+            python3 Tools/verify_album_resources.py "$ext" --reference "$CW_ALBUM_REFERENCE_IPA"
+            cp -R "$ext/." "Payload/ClearWidget.app/PlugIns/ClearWidgetExtension.appex/"
+            zip -qry ClearWidget-v0.5.36.ipa Payload
+            python3 Tools/verify_album_resources.py ClearWidget-v0.5.36.ipa
+          else
+            # This is an intermediate archive, NOT an installable release.
+            zip -qry ClearWidget-v0.5.36-intermediate.zip Payload
+            unzip -t ClearWidget-v0.5.36-intermediate.zip
+          fi
+    artifacts:
+      - ClearWidget-v0.5.36-intermediate.zip
+      - ClearWidget-v0.5.36.ipa
