@@ -95,6 +95,7 @@ struct ClearSmall21View: View {
     let battery: Int?
     let activity: ActivityReading?
     let configuration: ClearConfiguration
+    var surface: WidgetSurface = .original
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var shortcut: SystemShortcut? {
         switch page {
@@ -157,7 +158,7 @@ struct ClearSmall21View: View {
         return ZStack(alignment: .topLeading) {
             ZStack {
                 ZStack(alignment: .topLeading) {
-                    Image(page.artwork + suffix).resizable().widgetAccentedRenderingMode(.fullColor)
+                    OriginalImage(name: page.artwork + suffix, alpha: surface.cardAlpha)
                         .frame(width: 1600*s,height: height*s).accessibilityHidden(true)
                     if lower {
                         text(foot,size: 125,weight: .medium,opacity: 0.70,width: 710,height: 168,x: page == .activity ? 240 : 440,y: 1190-origin,s: s)

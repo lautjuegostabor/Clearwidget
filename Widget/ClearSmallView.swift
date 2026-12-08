@@ -7,6 +7,7 @@ struct ClearSmallView: View {
     let date: Date
     let forecast: GlassForecast
     let shortcut: SystemShortcut?
+    var surface: WidgetSurface = .original
     private var reading: WeatherReading { forecast.current }
     private var isDayArtwork: Bool {
         // Original Widgy visibility envelope: 06:00 through 18:00 local time.
@@ -45,8 +46,7 @@ struct ClearSmallView: View {
         ZStack(alignment: .topLeading) {
             // Source artwork includes dark upper section and colored rounded lower panel.
             // Preserve full-color artwork in the system glass rendering mode.
-            Image(isDayArtwork ? "ClearSmallDay" : "ClearSmallNight")
-                .resizable().widgetAccentedRenderingMode(.fullColor)
+            OriginalImage(name: isDayArtwork ? "ClearSmallDay" : "ClearSmallNight", alpha: surface.cardAlpha)
                 .frame(width: 1600 * s, height: 1600 * s)
                 .accessibilityHidden(true)
             (Text("Hoy es ").font(.system(size: 150 * s, weight: .medium, design: .rounded))

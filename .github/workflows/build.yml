@@ -3,7 +3,7 @@ name: Build ClearWidget IPA
 on:
   workflow_dispatch:
   push:
-    branches: [main, v0.5-integration, v0.5.2-integration, v0.5.3-integration, v0.5.4-integration, v0.5.5-integration, v0.5.6-integration, v0.5.7-integration, v0.5.8-integration, v0.5.9-shortcuts, v0.5.10-native-weather, v0.5.11-weather-setup, v0.5.12-clipboard, v0.5.13-apple-text, v0.5.14-controls, v0.5.15-clearsign, v0.5.16-auth-controls, v0.5.17-baristore-auth, v0.5.18-native-glass, v0.5.19-appearance, v0.5.20-controls-fix, v0.5.21-notify-bridge, v0.5.22-native-diagnostics, v0.5.33-hit-actions, v0.5.34-crystal-medium, v0.5.35-crystal-pearl, v0.5.36-oval-crystal]
+    branches: [main, v0.5-integration, v0.5.2-integration, v0.5.3-integration, v0.5.4-integration, v0.5.5-integration, v0.5.6-integration, v0.5.7-integration, v0.5.8-integration, v0.5.9-shortcuts, v0.5.10-native-weather, v0.5.11-weather-setup, v0.5.12-clipboard, v0.5.13-apple-text, v0.5.14-controls, v0.5.15-clearsign, v0.5.16-auth-controls, v0.5.17-baristore-auth, v0.5.18-native-glass, v0.5.19-appearance, v0.5.20-controls-fix, v0.5.21-notify-bridge, v0.5.22-native-diagnostics, v0.5.33-hit-actions, v0.5.34-crystal-medium, v0.5.35-crystal-pearl, v0.5.36-oval-crystal, v0.5.37-all-surfaces]
 permissions:
   contents: read
   actions: read
@@ -141,6 +141,16 @@ jobs:
           assert 260 - (174 + 31) == 55
           assert 86 + 88 + 86 == 260 and 112 + 148 == 260
           assert 'if clockOval {' in source
+          surfaces=Path('Widget/WidgetSurface.swift').read_text()
+          hook=Path('Widget/GlassDescriptorHook.m').read_text()
+          assert 'SurfaceVariantsBundle().body' in widget
+          for kind in ["ClearWidgetCrystalSmall","ClearWidgetAlbumCrystal","ClearWidgetAlbumCrystalOval","ClearWidgetMedium04Crystal","ClearWidgetBlurSmall","ClearWidgetBlurMedium","ClearWidgetAlbumBlur","ClearWidgetAlbumBlurOval"]:
+              assert (widget+Path('Widget/Medium04Widget.swift').read_text()).count('kind: "'+kind+'"') == 1, kind
+              assert '@"'+kind+'"' in hook, kind
+          assert 'CrystalSharedSmall' in surfaces and 'CrystalSharedMedium' in surfaces
+          assert '.fill(.ultraThinMaterial)' in surfaces
+          assert '.allowsHitTesting(false)' in surfaces
+          assert 'clockOval: oval' in widget
           medium04=Path('Widget/Medium04Widget.swift').read_text()
           for variant in ('Clear','Glass','Blur'):
               assert f'Medium04{variant}Widget()' in widget
@@ -198,7 +208,7 @@ jobs:
           assert all(f'= "{v} %"' in config or f': "{v} %"' in config for v in range(0,101,5))
           print('Alpha, action and opacity integration verified in source')
           PY
-          xcrun swiftc -frontend -parse Widget/AlbumConfiguration.swift Widget/AlbumSmallView.swift App/AlbumPermissionPanel.swift Widget/ClearWidget.swift Widget/Medium04Widget.swift
+          xcrun swiftc -frontend -parse Widget/AlbumConfiguration.swift Widget/AlbumSmallView.swift App/AlbumPermissionPanel.swift Widget/ClearWidget.swift Widget/Medium04Widget.swift Widget/WidgetSurface.swift Widget/ClearSmallView.swift Widget/ClearSmall21View.swift
       - name: Test weather shortcut clipboard recipe
         run: |
           set -euo pipefail
@@ -288,6 +298,9 @@ jobs:
           fi
           /tmp/cw-crystal-tools/bin/python Tools/generate_crystal_surface.py "$ext/CrystalMediumSurface.png" --frame "$frame"
           test -s "$ext/CrystalMediumSurface.png"
+          /tmp/cw-crystal-tools/bin/python Tools/generate_shared_crystal.py "$ext"
+          test -s "$ext/CrystalSharedSmall.png"
+          test -s "$ext/CrystalSharedMedium.png"
           cp /tmp/clearwidget-original-Assets.car "$ext/Assets.car"
           cmp /tmp/clearwidget-original-Assets.car "$ext/Assets.car"
           test "$(shasum -a 256 "$ext/Assets.car" | cut -d' ' -f1)" = f8b9aa563c7565e16d4a65201c5aeff314d5099b4581551bf038b322d282a2e2
@@ -297,8 +310,8 @@ jobs:
           for path, bundle in zip(sys.argv[1:], ["com.clearwidget.app", "com.clearwidget.app.widget"]):
               p = plistlib.loads((pathlib.Path(path) / "Info.plist").read_bytes())
               assert p["CFBundleIdentifier"] == bundle, p
-              assert p["CFBundleShortVersionString"] == "0.5.36", p
-              assert p["CFBundleVersion"] == "42", p
+              assert p["CFBundleShortVersionString"] == "0.5.37", p
+              assert p["CFBundleVersion"] == "43", p
               assert p["CFBundleDisplayName"] == chr(0x2800), p
               assert p["NSPhotoLibraryUsageDescription"], p
           widget = plistlib.loads((pathlib.Path(sys.argv[2]) / "Info.plist").read_bytes())
@@ -323,23 +336,23 @@ jobs:
           if [ -n "${CW_ALBUM_REFERENCE_IPA:-}" ]; then
             python3 Tools/verify_album_resources.py "$ext" --reference "$CW_ALBUM_REFERENCE_IPA"
             cp -R "$ext/." "Payload/ClearWidget.app/PlugIns/ClearWidgetExtension.appex/"
-            zip -qry ClearWidget-v0.5.36.ipa Payload
-            python3 Tools/verify_album_resources.py ClearWidget-v0.5.36.ipa
+            zip -qry ClearWidget-v0.5.37.ipa Payload
+            python3 Tools/verify_album_resources.py ClearWidget-v0.5.37.ipa
           else
             # This is an intermediate archive, NOT an installable release.
-            zip -qry ClearWidget-v0.5.36-intermediate.zip Payload
-            unzip -t ClearWidget-v0.5.36-intermediate.zip
+            zip -qry ClearWidget-v0.5.37-intermediate.zip Payload
+            unzip -t ClearWidget-v0.5.37-intermediate.zip
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: ClearWidget-v0.5.36-build-output
+          name: ClearWidget-v0.5.37-build-output
           path: |
-            ClearWidget-v0.5.36-intermediate.zip
-            ClearWidget-v0.5.36.ipa
+            ClearWidget-v0.5.37-intermediate.zip
+            ClearWidget-v0.5.37.ipa
           if-no-files-found: error
 
   recovery:
-    if: github.ref_name != 'v0.5.9-shortcuts' && github.ref_name != 'v0.5.10-native-weather' && github.ref_name != 'v0.5.11-weather-setup' && github.ref_name != 'v0.5.12-clipboard' && github.ref_name != 'v0.5.13-apple-text' && github.ref_name != 'v0.5.14-controls' && github.ref_name != 'v0.5.15-clearsign' && github.ref_name != 'v0.5.16-auth-controls' && github.ref_name != 'v0.5.17-baristore-auth' && github.ref_name != 'v0.5.18-native-glass' && github.ref_name != 'v0.5.19-appearance' && github.ref_name != 'v0.5.20-controls-fix' && github.ref_name != 'v0.5.21-notify-bridge' && github.ref_name != 'v0.5.22-native-diagnostics' && github.ref_name != 'v0.5.33-hit-actions' && github.ref_name != 'v0.5.34-crystal-medium' && github.ref_name != 'v0.5.35-crystal-pearl' && github.ref_name != 'v0.5.36-oval-crystal'
+    if: github.ref_name != 'v0.5.9-shortcuts' && github.ref_name != 'v0.5.10-native-weather' && github.ref_name != 'v0.5.11-weather-setup' && github.ref_name != 'v0.5.12-clipboard' && github.ref_name != 'v0.5.13-apple-text' && github.ref_name != 'v0.5.14-controls' && github.ref_name != 'v0.5.15-clearsign' && github.ref_name != 'v0.5.16-auth-controls' && github.ref_name != 'v0.5.17-baristore-auth' && github.ref_name != 'v0.5.18-native-glass' && github.ref_name != 'v0.5.19-appearance' && github.ref_name != 'v0.5.20-controls-fix' && github.ref_name != 'v0.5.21-notify-bridge' && github.ref_name != 'v0.5.22-native-diagnostics' && github.ref_name != 'v0.5.33-hit-actions' && github.ref_name != 'v0.5.34-crystal-medium' && github.ref_name != 'v0.5.35-crystal-pearl' && github.ref_name != 'v0.5.36-oval-crystal' && github.ref_name != 'v0.5.37-all-surfaces'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

@@ -276,7 +276,7 @@ private let spanish = Locale(identifier: "es_AR")
 // Artwork dimensions and positions are based on the original 1480 × 708 PNGs.
 // Preserve the asset's native proportions and existing alpha; apply the
 // selected multiplier to its pixels before WidgetKit archives the image.
-private struct OriginalImage: View {
+struct OriginalImage: View {
     let name: String
     var alpha: Double = 1
     private var rendered: Image {
@@ -300,11 +300,16 @@ private struct OriginalImage: View {
 private struct ClearView: View {
     let entry: Entry
     var crystal = false
+    var surface: WidgetSurface = .original
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         GeometryReader { geometry in
             let s = min(geometry.size.width / 1480, geometry.size.height / 708)
             ZStack {
+                if surface == .blur {
+                    WidgetSurfaceLayer(surface: .blur, wide: true, alpha: entry.configuration.mediumBackgroundOpacity.fraction)
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                }
                 if crystal {
                     // Cover the host bounds without drawing an outer corner or border.
                     CrystalSurface(alpha: entry.configuration.mediumBackgroundOpacity.fraction)
@@ -572,9 +577,12 @@ private struct NavigationRail: View {
 private struct FamilyRoot: View {
     @Environment(\.widgetFamily) private var family
     let entry: Entry
+    var surface: WidgetSurface = .original
     var body: some View {
         content.background {
-            if entry.appearance == .liquidGlass {
+            if surface != .original && family == .systemSmall {
+                WidgetSurfaceLayer(surface: surface)
+            } else if entry.appearance == .liquidGlass {
                 // Apple's native optical material only. No image, gradients, or
                 // simulated blur. WidgetKit may decline to composite this effect.
                 Color.clear
@@ -590,7 +598,7 @@ private struct FamilyRoot: View {
             case .glass:
                 GlassSmallView(forecast: entry.glass, shortcut: entry.configuration.home, appearance: entry.appearance)
             case .clear:
-                ClearSmallView(date: entry.date, forecast: entry.glass, shortcut: entry.configuration.home)
+                ClearSmallView(date: entry.date, forecast: entry.glass, shortcut: entry.configuration.home, surface: surface)
             case .album:
                 AlbumSmallView(photo: entry.albumPhoto, albumSelected: entry.configuration.album != nil,
                     weather: entry.glass.current, appearance: entry.appearance,
@@ -602,10 +610,10 @@ private struct FamilyRoot: View {
             case .animated:
                 ClearSmall21View(date: entry.date, page: entry.smallPage, weather: entry.glass.current,
                     todayLow: entry.todayLow, battery: entry.battery, activity: entry.activity,
-                    configuration: entry.configuration)
+                    configuration: entry.configuration, surface: surface)
             }
         } else {
-            ClearView(entry: entry)
+            ClearView(entry: entry, surface: surface)
         }
     }
 }
@@ -848,6 +856,135 @@ private struct CrystalMediumWidget: Widget {
     }
 }
 
+// Fixed opt-in descriptors: global appearance remains independent.
+private func fixedSurfaceEntry(_ entry: Entry) -> Entry {
+    var copy = entry
+    copy.forceNativeClear = true
+    return copy
+}
+
+private struct SurfaceAlbumRoot: View {
+    let entry: Entry
+    let surface: WidgetSurface
+    let oval: Bool
+    var body: some View {
+        let c = entry.configuration
+        AlbumSmallView(photo: entry.albumPhoto, albumSelected: c.album != nil,
+                       weather: entry.glass.current, appearance: .clear,
+                       shortcut: c.albumAction,
+                       clockShortcut: c.albumClockAction,
+                       weatherShortcut: c.albumWeatherAction,
+                       outerOpacity: 0,
+                       innerOpacity: c.albumInnerOpacity.fraction,
+                       clockOval: oval)
+            .background { WidgetSurfaceLayer(surface: surface) }
+    }
+}
+
+private struct CrystalSmallWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "ClearWidgetCrystalSmall", intent: ClearConfiguration.self, provider: Provider()) { entry in
+            FamilyRoot(entry: fixedSurfaceEntry(entry), surface: .crystal)
+        }
+        .configurationDisplayName("Clear Small · Crystal")
+        .description("Cuatro diseños pequeños configurables con la superficie seleccionada.")
+        .supportedFamilies([.systemSmall])
+        .contentMarginsDisabled()
+        .containerBackgroundRemovable(true)
+    }
+}
+
+private struct BlurSmallWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "ClearWidgetBlurSmall", intent: ClearConfiguration.self, provider: Provider()) { entry in
+            FamilyRoot(entry: fixedSurfaceEntry(entry), surface: .blur)
+        }
+        .configurationDisplayName("Clear Small · Blur")
+        .description("Cuatro diseños pequeños configurables con la superficie seleccionada.")
+        .supportedFamilies([.systemSmall])
+        .contentMarginsDisabled()
+        .containerBackgroundRemovable(true)
+    }
+}
+
+private struct BlurMediumWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "ClearWidgetBlurMedium", intent: ClearConfiguration.self, provider: Provider()) { entry in
+            ClearView(entry: fixedSurfaceEntry(entry), surface: .blur)
+        }
+        .configurationDisplayName("Clear Medium · Blur")
+        .description("Medium original con desenfoque nativo y controles originales.")
+        .supportedFamilies([.systemMedium])
+        .contentMarginsDisabled()
+        .containerBackgroundRemovable(true)
+    }
+}
+
+private struct AlbumCrystalWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "ClearWidgetAlbumCrystal", intent: AlbumGlassConfiguration.self, provider: AlbumGlassProvider()) { entry in
+            SurfaceAlbumRoot(entry: entry, surface: .crystal, oval: false)
+        }
+        .configurationDisplayName("Álbum · Crystal")
+        .description("Fotos, reloj y clima; acciones y opacidad de foto conservadas.")
+        .supportedFamilies([.systemSmall])
+        .contentMarginsDisabled()
+        .containerBackgroundRemovable(true)
+    }
+}
+
+private struct AlbumBlurWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "ClearWidgetAlbumBlur", intent: AlbumGlassConfiguration.self, provider: AlbumGlassProvider()) { entry in
+            SurfaceAlbumRoot(entry: entry, surface: .blur, oval: false)
+        }
+        .configurationDisplayName("Álbum · Blur")
+        .description("Fotos, reloj y clima; acciones y opacidad de foto conservadas.")
+        .supportedFamilies([.systemSmall])
+        .contentMarginsDisabled()
+        .containerBackgroundRemovable(true)
+    }
+}
+
+private struct AlbumCrystalOvalWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "ClearWidgetAlbumCrystalOval", intent: AlbumGlassConfiguration.self, provider: AlbumGlassProvider()) { entry in
+            SurfaceAlbumRoot(entry: entry, surface: .crystal, oval: true)
+        }
+        .configurationDisplayName("Álbum · Crystal · Óvalo")
+        .description("Fotos, reloj y clima; acciones y opacidad de foto conservadas.")
+        .supportedFamilies([.systemSmall])
+        .contentMarginsDisabled()
+        .containerBackgroundRemovable(true)
+    }
+}
+
+private struct AlbumBlurOvalWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "ClearWidgetAlbumBlurOval", intent: AlbumGlassConfiguration.self, provider: AlbumGlassProvider()) { entry in
+            SurfaceAlbumRoot(entry: entry, surface: .blur, oval: true)
+        }
+        .configurationDisplayName("Álbum · Blur · Óvalo")
+        .description("Fotos, reloj y clima; acciones y opacidad de foto conservadas.")
+        .supportedFamilies([.systemSmall])
+        .contentMarginsDisabled()
+        .containerBackgroundRemovable(true)
+    }
+}
+
+private struct SurfaceVariantsBundle: WidgetBundle {
+    var body: some Widget {
+        CrystalSmallWidget()
+        BlurSmallWidget()
+        BlurMediumWidget()
+        AlbumCrystalWidget()
+        AlbumBlurWidget()
+        AlbumCrystalOvalWidget()
+        AlbumBlurOvalWidget()
+        Medium04CrystalWidget()
+    }
+}
+
 @main
 struct ClearWidgetBundle: WidgetBundle {
     init() { CWInstallGlassDescriptorHook() }
@@ -861,5 +998,6 @@ struct ClearWidgetBundle: WidgetBundle {
         Medium04BlurWidget()
         NativeClearWidget()
         CrystalMediumWidget()
+        SurfaceVariantsBundle().body
     }
 }

@@ -168,6 +168,23 @@ int main(void){@autoreleasepool{
         check(!crystal.transparent,@"Crystal input descriptor unchanged");
         check(!album.transparent && !native.transparent && !glassAlbum.transparent,@"original descriptors not mutated");
     }
+    // Each added kind is independent of the global selection.
+    NSArray *newCrystalKinds=@[@"ClearWidgetCrystalSmall",@"ClearWidgetAlbumCrystal",@"ClearWidgetAlbumCrystalOval",@"ClearWidgetMedium04Crystal"];
+    NSArray *newBlurKinds=@[@"ClearWidgetBlurSmall",@"ClearWidgetBlurMedium",@"ClearWidgetAlbumBlur",@"ClearWidgetAlbumBlurOval"];
+    for (NSArray *kinds in @[newCrystalKinds,newBlurKinds]) {
+        NSInteger expected = kinds == newCrystalKinds ? 1 : 2;
+        for (NSString *kind in kinds) {
+            CWTestDescriptor *input=descriptor(CWTestDescriptor.class,kind);
+            CWTestResult *single=result(@[input,other],@[control]);
+            for (NSInteger mode=0;mode<=3;mode++) {
+                CWTestResult *output=CWTestPatchMode(single,CWTestResult.class,CWTestDescriptor.class,CWTestControl.class,mode);
+                CWTestDescriptor *candidate=output.widgetDescriptors[0];
+                check(candidate.transparent && candidate.backgroundRemovable && candidate.preferredBackgroundStyle==expected,kind);
+                check(!input.transparent && !((CWTestDescriptor *)output.widgetDescriptors[1]).transparent,@"original and foreign descriptors unchanged");
+                if (expected==2) check(candidate.supportsVibrantContent,@"Blur keeps vibrancy");
+            }
+        }
+    }
     CWTestResult *clear=CWTestPatchMode(original,CWTestResult.class,CWTestDescriptor.class,CWTestControl.class,1);
     CWTestDescriptor *c=clear.widgetDescriptors[0];
     check(c.transparent && c.backgroundRemovable && !c.supportsVibrantContent && c.preferredBackgroundStyle==1,@"clear style");

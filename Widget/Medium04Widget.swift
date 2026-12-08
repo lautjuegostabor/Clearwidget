@@ -72,7 +72,7 @@ private struct Medium04Provider: AppIntentTimelineProvider {
 }
 
 private enum Medium04Material {
-    case clear, glass, blur
+    case clear, glass, blur, crystal
 }
 
 private struct Medium04Raster: View {
@@ -209,6 +209,8 @@ private struct Medium04View: View {
                     .opacity(entry.configuration.backgroundOpacity.fraction)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
+            } else if material == .crystal {
+                WidgetSurfaceLayer(surface: .crystal, wide: true, alpha: entry.configuration.backgroundOpacity.fraction)
             }
         }
     }
@@ -323,6 +325,19 @@ struct Medium04BlurWidget: Widget {
         }
         .configurationDisplayName("Clear Medium 04 · Blur")
         .description("Mismo diseño con desenfoque de material nativo.")
+        .supportedFamilies([.systemMedium])
+        .contentMarginsDisabled()
+        .containerBackgroundRemovable(true)
+    }
+}
+
+struct Medium04CrystalWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "ClearWidgetMedium04Crystal", intent: Medium04Configuration.self, provider: Medium04Provider()) { entry in
+            Medium04View(entry: entry, material: .crystal)
+        }
+        .configurationDisplayName("Clear Medium 04 · Crystal")
+        .description("Fecha, saludo, clima y reloj con superficie perlada translúcida.")
         .supportedFamilies([.systemMedium])
         .contentMarginsDisabled()
         .containerBackgroundRemovable(true)

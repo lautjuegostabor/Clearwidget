@@ -72,9 +72,17 @@ static NSInteger CWDescriptorMode(id obj, Class descriptorClass, Class controlCl
     if ([value isEqualToString:@"ClearWidgetAlbumGlass"] ||
         [value isEqualToString:@"ClearWidgetAlbumGlassOval"] ||
         [value isEqualToString:@"ClearWidgetMedium04Glass"] ||
-        [value isEqualToString:@"ClearWidgetMedium04Blur"]) return CWAppearanceBlur;
+        [value isEqualToString:@"ClearWidgetMedium04Blur"] ||
+        [value isEqualToString:@"ClearWidgetBlurSmall"] ||
+        [value isEqualToString:@"ClearWidgetBlurMedium"] ||
+        [value isEqualToString:@"ClearWidgetAlbumBlur"] ||
+        [value isEqualToString:@"ClearWidgetAlbumBlurOval"]) return CWAppearanceBlur;
     if ([value isEqualToString:@"ClearWidgetMedium04Clear"] ||
-        [value isEqualToString:@"ClearWidgetCrystalMedium"]) return CWAppearanceClear;
+        [value isEqualToString:@"ClearWidgetCrystalMedium"] ||
+        [value isEqualToString:@"ClearWidgetCrystalSmall"] ||
+        [value isEqualToString:@"ClearWidgetAlbumCrystal"] ||
+        [value isEqualToString:@"ClearWidgetAlbumCrystalOval"] ||
+        [value isEqualToString:@"ClearWidgetMedium04Crystal"]) return CWAppearanceClear;
     if ([value isEqualToString:CWAlbumKind] || [value isEqualToString:@"ClearWidgetNative"]) return CWAppearanceClear;
     return [value isEqualToString:CWKind] ? requested : CWAppearanceSystem;
 }
