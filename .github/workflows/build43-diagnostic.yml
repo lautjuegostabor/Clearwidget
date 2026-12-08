@@ -1,0 +1,46 @@
+name: Build 43 independent diagnostic
+on:
+  push:
+    branches: [diagnostic-build43-20261208]
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Execute actual portable source checks from production workflow
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import textwrap
+          workflow=Path('.github/workflows/build.yml').read_text()
+          start=workflow.index("          from pathlib import Path\n          source=Path('Widget/AlbumSmallView.swift')")
+          end=workflow.index("          PY",start)
+          exec(textwrap.dedent(workflow[start:end]))
+          PY
+      - name: Generate and verify new Crystal surfaces
+        run: |
+          python3 -m venv /tmp/crystal
+          /tmp/crystal/bin/pip -q install 'numpy>=2,<3' 'Pillow>=11,<13'
+          mkdir -p /tmp/surfaces
+          /tmp/crystal/bin/python Tools/generate_shared_crystal.py /tmp/surfaces
+      - name: Parse Swift without Apple SDK when available
+        run: |
+          if command -v swiftc; then
+            swiftc -frontend -parse Widget/ClearWidget.swift Widget/Medium04Widget.swift Widget/WidgetSurface.swift Widget/ClearSmallView.swift Widget/ClearSmall21View.swift Widget/AlbumSmallView.swift
+          else
+            echo "Swift unavailable on this Linux runner"
+          fi
+  intel-probe:
+    runs-on: macos-26-intel
+    timeout-minutes: 3
+    steps:
+      - name: Inspect available Apple toolchains
+        run: |
+          uname -m
+          sw_vers
+          ls -d /Applications/Xcode*.app
+          xcodebuild -version
+          xcodebuild -showsdks
