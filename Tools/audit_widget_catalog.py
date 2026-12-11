@@ -59,5 +59,12 @@ if args.assets:
         assert len(raw) > 128 and raw[:8] == b"\x89PNG\r\n\x1a\n" and raw[12:16] == b"IHDR", path
         w, h = struct.unpack(">II", raw[16:24])
         assert w == h and w >= 72, path
-    print("Required font identity and icon file format verified; visual origin and license still require review.")
+    originals = sorted(folder.glob("AlbumWeather-*.png"))
+    assert len(originals) == 22, ("Original weather count", len(originals))
+    for src in originals:
+        suffix = src.name.removeprefix("AlbumWeather-")
+        out = folder / ("SmallInfoWeatherPastel-" + suffix)
+        raw = out.read_bytes()
+        assert raw[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", raw[16:24]) == (96, 96), out
+    print("Original font identity, required battery/calendar icons and all 22 pastel weather icons verified.")
 print("Legacy registry and separate Hello finishes, configuration, ordering, state logic markers verified.")

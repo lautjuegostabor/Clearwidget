@@ -26,6 +26,8 @@ struct ClearWidgetApp: App {
                         Text("En la galería, elegí el tamaño pequeño o mediano. En Editar widget, el pequeño permite elegir Glass Small 7, Clear Small 20, Clear Small 21 o Álbum. El mediano conserva Clear Medium.")
                         Text("Acción principal configura el panel de inicio del mediano o todo el pequeño. Clear Small 21 ofrece Calendario, Clima y Actividad por separado. Sin asignar no se abre ninguna app.")
                         Text("El fondo se configura en Apariencia. Sistema conserva el comportamiento original.")
+                        Text("Hello: en Editar widget podés ocultar el saludo, activar japonés y colorear el clima. La variante Unificada permite elegir el acabado.")
+                        Text("Batería: en las dos automatizaciones de cargador existentes, añadí Actualizar batería ClearWidget. Conectado = Sí al enchufar; No al desconectar. Elegí Ejecutar inmediatamente. iOS decide cuándo redibujar el widget.").font(.caption)
                     }
                     WidgetAppearancePanel()
                     AlbumPermissionPanel()

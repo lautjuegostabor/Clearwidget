@@ -169,7 +169,7 @@ int main(void){@autoreleasepool{
         check(!album.transparent && !native.transparent && !glassAlbum.transparent,@"original descriptors not mutated");
     }
     // Each added kind is independent of the global selection.
-    NSArray *newCrystalKinds=@[@"ClearWidgetCrystalSmall",@"ClearWidgetAlbumCrystal",@"ClearWidgetAlbumCrystalOval",@"ClearWidgetMedium04Crystal",@"ClearWidgetSmallInfoCrystal"];
+    NSArray *newCrystalKinds=@[@"ClearWidgetCrystalSmall",@"ClearWidgetAlbumCrystal",@"ClearWidgetAlbumCrystalOval",@"ClearWidgetMedium04Crystal",@"ClearWidgetSmallInfoCrystal",@"ClearWidgetSmallInfoUnified"];
     NSArray *newBlurKinds=@[@"ClearWidgetBlurSmall",@"ClearWidgetBlurMedium",@"ClearWidgetAlbumBlur",@"ClearWidgetAlbumBlurOval",@"ClearWidgetSmallInfoGlass"];
     for (NSArray *kinds in @[newCrystalKinds,newBlurKinds]) {
         NSInteger expected = kinds == newCrystalKinds ? 1 : 2;
@@ -185,11 +185,13 @@ int main(void){@autoreleasepool{
             }
         }
     }
-    CWTestDescriptor *helloColor=descriptor(CWTestDescriptor.class,@"ClearWidgetSmallInfoColor");
-    for (NSInteger mode=0;mode<=3;mode++) {
-        CWTestResult *colorResult=result(@[helloColor],@[]);
-        CWTestResult *out=CWTestPatchMode(colorResult,CWTestResult.class,CWTestDescriptor.class,CWTestControl.class,mode);
-        check(!((CWTestDescriptor *)out.widgetDescriptors[0]).transparent,@"Hello Color preserves system descriptor");
+    for (NSString *kind in @[@"ClearWidgetSmallInfoColor",@"ClearWidgetSmallInfoPastel"]) {
+        CWTestDescriptor *helloColor=descriptor(CWTestDescriptor.class,kind);
+        for (NSInteger mode=0;mode<=3;mode++) {
+            CWTestResult *colorResult=result(@[helloColor],@[]);
+            CWTestResult *out=CWTestPatchMode(colorResult,CWTestResult.class,CWTestDescriptor.class,CWTestControl.class,mode);
+            check(!((CWTestDescriptor *)out.widgetDescriptors[0]).transparent,@"Hello Color preserves system descriptor");
+        }
     }
     CWTestResult *clear=CWTestPatchMode(original,CWTestResult.class,CWTestDescriptor.class,CWTestControl.class,1);
     CWTestDescriptor *c=clear.widgetDescriptors[0];

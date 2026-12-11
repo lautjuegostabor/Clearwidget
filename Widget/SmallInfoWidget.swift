@@ -87,7 +87,7 @@ private struct InfoBattery {
         case .saving: return "SmallInfoBatterySaving"
         case .critical: return "SmallInfoBatteryCritical"
         case .normal: return "SmallInfoBattery"
-        case .unknown: return nil
+        case .unknown: return level == nil ? nil : "SmallInfoBattery"
         }
     }
     var text: String {
@@ -227,7 +227,7 @@ private struct SmallInfoView: View {
                 ContainerRelativeShape().fill(outerColor.opacity(outer))
                 VStack(spacing: 5*s) {
                     if config.showHello {
-                    tap(config.home, label: "Hello") {
+                        tap(config.home, label: "Hello") {
                         HStack(spacing: 4*s) {
                             image("Medium04-Info")
                                 .frame(width: 49*s, height: 16*s)
@@ -289,7 +289,7 @@ private struct SmallInfoColorWidget: Widget {
         AppIntentConfiguration(kind: "ClearWidgetSmallInfoColor", intent: SmallInfoConfiguration.self, provider: SmallInfoProvider()) { entry in
             SmallInfoView(entry: entry, finish: .color)
         }
-        .configurationDisplayName("Hello · Colorida")
+        .configurationDisplayName("Hello · Colorida original")
         .description("Hora, fecha, batería y clima; saludo configurable.")
         .supportedFamilies([.systemSmall])
         .contentMarginsDisabled()
