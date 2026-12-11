@@ -191,9 +191,10 @@ private struct SmallInfoView: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.75)
                 .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(height: 30*s, alignment: .center)
+        .frame(minHeight: 17*s, alignment: .center)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
     var body: some View {
@@ -211,8 +212,8 @@ private struct SmallInfoView: View {
                 }
                 ContainerRelativeShape().fill(outerColor.opacity(outer))
                 VStack(spacing: 5*s) {
-                    if config.showHello {
-                        tap(config.home, label: "Hello") {
+                    // Reserve the identical header slot with or without Hello.
+                    tap(config.home, label: "Hello") {
                         HStack(spacing: 4*s) {
                             image("Medium04-Info")
                                 .frame(width: 49*s, height: 16*s)
@@ -227,25 +228,24 @@ private struct SmallInfoView: View {
                         .frame(height: 22*s)
                         .padding(.horizontal, 11*s)
                     }
-                    }
-                    VStack(spacing: 0) {
+                    .opacity(config.showHello ? 1 : 0)
+                    .allowsHitTesting(config.showHello)
+                    .accessibilityHidden(!config.showHello)
+                    VStack(alignment: .leading, spacing: 9*s) {
                         tap(config.clock, label: "Abrir Reloj") {
                             Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(locale))
-                                .font(InfoTypography.font(33*s))
+                                .font(InfoTypography.font(26*s))
                                 .monospacedDigit()
                                 .lineLimit(1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .frame(height: 40*s)
+                                .frame(height: 32*s)
                         }
-                        .padding(.bottom, 7*s)
                         tap(config.calendar, label: "Abrir Calendario") {
                             row("SmallInfoCalendar", "Hoy es " + date("EEEE d 'de' MMMM"), s)
                         }
-                        .padding(.bottom, 5*s)
                         tap(config.battery, label: "Abrir Batería") {
                             row(battery.asset, battery.text, s)
                         }
-                        .padding(.bottom, 9*s)
                         tap(config.weather, label: "Abrir Clima") {
                             let glyph = AlbumWeatherGlyph.asset(condition: entry.reading.appleCondition,
                                                                code: entry.reading.code, day: entry.reading.isDay)

@@ -50,6 +50,12 @@ assert "InfoBattery.read()" not in provider and "let battery:" not in provider
 assert "let battery = entry.isPreview ? InfoBattery.unavailable : InfoBattery.read()" in small
 assert "Timeline(entries: [entry]" in provider
 assert "entry.battery" not in small
+assert ".opacity(config.showHello ? 1 : 0)" in small
+assert ".allowsHitTesting(config.showHello)" in small
+assert "if config.showHello {" not in small
+assert "InfoTypography.font(26*s)" in small
+assert "VStack(alignment: .leading, spacing: 9*s)" in small
+assert ".padding(.bottom," not in small
 assert "device.isBatteryMonitoringEnabled = previous" in small
 assert 'Batería no disponible' in small and 'Clima no disponible' in small
 parser = argparse.ArgumentParser()
