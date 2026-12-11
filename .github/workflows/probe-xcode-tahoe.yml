@@ -1,0 +1,36 @@
+name: Verify Xcode 27.2 on Tahoe
+on:
+  push:
+    branches: [diagnostics/xcode27-on-tahoe]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - name: Verify architecture, OS, disk and Apple archive availability
+        shell: bash
+        run: |
+          set -euo pipefail
+          uname -m
+          sw_vers
+          df -h / /Applications
+          xcodebuild -version
+          test "$(uname -m)" = arm64
+          python3 - <<'PY'
+          import subprocess
+          v=tuple(map(int,subprocess.check_output(['sw_vers','-productVersion'],text=True).strip().split('.')))
+          assert v >= (26,6), v
+          PY
+          url='https://download.developer.apple.com/Developer_Tools/Xcode_27.2/Xcode_27.2.xip'
+          curl --proto '=https' --proto-redir '=https' -fL --max-time 30 --max-filesize 1048576 --range 0-4095 -D /tmp/xcode-headers -o /tmp/xcode-prefix "$url"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('/tmp/xcode-prefix').read_bytes()
+          assert p[:4] == b'xar!', 'Apple download did not return a XIP archive'
+          print('Apple XIP prefix confirmed; archive access is available without credentials.')
+          for l in Path('/tmp/xcode-headers').read_text().splitlines():
+              if l.lower().startswith(('content-range:', 'content-length:', 'http/')): print(l)
+          PY
