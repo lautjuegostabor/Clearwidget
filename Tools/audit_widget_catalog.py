@@ -16,7 +16,7 @@ for item in ("ClearWidget()", "DedicatedAlbumWidget()", "AlbumGlassWidget()",
              "AlbumGlassOvalWidget()", "Medium04ClearWidget()", "Medium04GlassWidget()",
              "Medium04BlurWidget()", "NativeClearWidget()", "CrystalMediumWidget()",
              "SurfaceVariantsBundle().body"):
-    assert bundle.count(item) == 1, item
+    assert bundle.splitlines().count('        ' + item) == 1, item
 assert "SmallInfoBundle().body" in widget
 for kind in ("ClearWidgetSmallInfoColor", "ClearWidgetSmallInfoGlass", "ClearWidgetSmallInfoCrystal"):
     assert small.count('"' + kind + '"') == 1, kind
