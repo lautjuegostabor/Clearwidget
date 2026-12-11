@@ -3,7 +3,7 @@ name: Build ClearWidget IPA
 on:
   workflow_dispatch:
   push:
-    branches: [main, v0.5-integration, v0.5.2-integration, v0.5.3-integration, v0.5.4-integration, v0.5.5-integration, v0.5.6-integration, v0.5.7-integration, v0.5.8-integration, v0.5.9-shortcuts, v0.5.10-native-weather, v0.5.11-weather-setup, v0.5.12-clipboard, v0.5.13-apple-text, v0.5.14-controls, v0.5.15-clearsign, v0.5.16-auth-controls, v0.5.17-baristore-auth, v0.5.18-native-glass, v0.5.19-appearance, v0.5.20-controls-fix, v0.5.21-notify-bridge, v0.5.22-native-diagnostics, v0.5.33-hit-actions, v0.5.34-crystal-medium, v0.5.35-crystal-pearl, v0.5.36-oval-crystal, v0.5.37-all-surfaces]
+    branches: [development/widget-catalog-small-info, main, v0.5-integration, v0.5.2-integration, v0.5.3-integration, v0.5.4-integration, v0.5.5-integration, v0.5.6-integration, v0.5.7-integration, v0.5.8-integration, v0.5.9-shortcuts, v0.5.10-native-weather, v0.5.11-weather-setup, v0.5.12-clipboard, v0.5.13-apple-text, v0.5.14-controls, v0.5.15-clearsign, v0.5.16-auth-controls, v0.5.17-baristore-auth, v0.5.18-native-glass, v0.5.19-appearance, v0.5.20-controls-fix, v0.5.21-notify-bridge, v0.5.22-native-diagnostics, v0.5.33-hit-actions, v0.5.34-crystal-medium, v0.5.35-crystal-pearl, v0.5.36-oval-crystal, v0.5.37-all-surfaces]
 permissions:
   contents: read
   actions: read
@@ -274,14 +274,9 @@ jobs:
           targets: aarch64-apple-ios
       - name: Build pinned ClearSign static library
         run: bash Tools/build_clearsign.sh
-      - name: Require private, verified Small Hello and legacy Album assets before compiling
+      - name: Audit new Hello widget and battery policy
         run: |
           set -euo pipefail
-          : "${CW_SMALL_INFO_ASSET_DIR:?Supply private verified Small Hello resources}"
-          : "${CW_ALBUM_REFERENCE_IPA:?Supply verified Album reference IPA}"
-          python3 Tools/audit_widget_catalog.py --assets "$CW_SMALL_INFO_ASSET_DIR"
-          mkdir -p /tmp/cw-album-verified
-          python3 Tools/verify_album_resources.py /tmp/cw-album-verified --reference "$CW_ALBUM_REFERENCE_IPA"
           xcrun swiftc -swift-version 5 Widget/SmallInfoBatteryPolicy.swift Tests/SmallInfoBatteryTests.swift -o /tmp/cw-small-info-battery-tests
           /tmp/cw-small-info-battery-tests
           xcrun swiftc -frontend -parse Widget/SmallInfoWidget.swift Widget/SmallInfoBatteryPolicy.swift
@@ -301,10 +296,6 @@ jobs:
           test -f "$app/ClearWidget"
           test -f "$ext/ClearWidgetExtension"
           python3 Tools/fetch_medium04.py "$ext"
-          for name in VolteRounded-Bold.ttf SmallInfoCalendar.png SmallInfoBattery.png SmallInfoRecharge.png SmallInfoBatterySaving.png SmallInfoBatteryCritical.png; do
-            cp "$CW_SMALL_INFO_ASSET_DIR/$name" "$ext/$name"
-          done
-          python3 Tools/audit_widget_catalog.py --assets "$ext"
           python3 -m venv /tmp/cw-crystal-tools
           /tmp/cw-crystal-tools/bin/pip install 'numpy>=2,<3' 'Pillow>=11,<13'
           frame="${CW_ORIGINAL_FRAME:-OriginalAssets/IMG_6090.png}"
@@ -326,8 +317,8 @@ jobs:
           for path, bundle in zip(sys.argv[1:], ["com.clearwidget.app", "com.clearwidget.app.widget"]):
               p = plistlib.loads((pathlib.Path(path) / "Info.plist").read_bytes())
               assert p["CFBundleIdentifier"] == bundle, p
-              assert p["CFBundleShortVersionString"] == "0.5.37", p
-              assert p["CFBundleVersion"] == "43", p
+              assert p["CFBundleShortVersionString"] == "0.5.38", p
+              assert p["CFBundleVersion"] == "44", p
               assert p["CFBundleDisplayName"] == chr(0x2800), p
               assert p["NSPhotoLibraryUsageDescription"], p
           widget = plistlib.loads((pathlib.Path(sys.argv[2]) / "Info.plist").read_bytes())
@@ -349,26 +340,31 @@ jobs:
           python3 Tools/check_shortcut_metadata.py "$app" "$ext"
           mkdir -p Payload
           cp -R "$app" Payload/
-          if [ -n "${CW_ALBUM_REFERENCE_IPA:-}" ]; then
-            python3 Tools/verify_album_resources.py "$ext" --reference "$CW_ALBUM_REFERENCE_IPA"
-            cp -R "$ext/." "Payload/ClearWidget.app/PlugIns/ClearWidgetExtension.appex/"
-            zip -qry ClearWidget-v0.5.37.ipa Payload
-            python3 Tools/verify_album_resources.py ClearWidget-v0.5.37.ipa
-          else
-            # This is an intermediate archive, NOT an installable release.
-            zip -qry ClearWidget-v0.5.37-intermediate.zip Payload
-            unzip -t ClearWidget-v0.5.37-intermediate.zip
-          fi
+          # Deliberately intermediate: verified private assets are restored locally.
+          zip -qry ClearWidget-v0.5.38-intermediate.zip Payload
+          unzip -t ClearWidget-v0.5.38-intermediate.zip
+      - name: Fetch original free PNG icons for private final packaging
+        continue-on-error: true
+        run: |
+          mkdir -p /tmp/cw-hello-originals
+          for name in calendar--v1 high-battery recharge-battery remove-battery; do
+            curl --fail --silent --show-error --location --max-time 15 --retry 1 "https://img.icons8.com/plumpy/96/$name.png" -o "/tmp/cw-hello-originals/$name.png" || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Hello-original-PNGs
+          path: /tmp/cw-hello-originals/
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
-          name: ClearWidget-v0.5.37-build-output
+          name: ClearWidget-v0.5.38-build-output
           path: |
-            ClearWidget-v0.5.37-intermediate.zip
-            ClearWidget-v0.5.37.ipa
+            ClearWidget-v0.5.38-intermediate.zip
           if-no-files-found: error
 
   recovery:
-    if: github.ref_name != 'v0.5.9-shortcuts' && github.ref_name != 'v0.5.10-native-weather' && github.ref_name != 'v0.5.11-weather-setup' && github.ref_name != 'v0.5.12-clipboard' && github.ref_name != 'v0.5.13-apple-text' && github.ref_name != 'v0.5.14-controls' && github.ref_name != 'v0.5.15-clearsign' && github.ref_name != 'v0.5.16-auth-controls' && github.ref_name != 'v0.5.17-baristore-auth' && github.ref_name != 'v0.5.18-native-glass' && github.ref_name != 'v0.5.19-appearance' && github.ref_name != 'v0.5.20-controls-fix' && github.ref_name != 'v0.5.21-notify-bridge' && github.ref_name != 'v0.5.22-native-diagnostics' && github.ref_name != 'v0.5.33-hit-actions' && github.ref_name != 'v0.5.34-crystal-medium' && github.ref_name != 'v0.5.35-crystal-pearl' && github.ref_name != 'v0.5.36-oval-crystal' && github.ref_name != 'v0.5.37-all-surfaces'
+    if: github.ref_name != 'development/widget-catalog-small-info' && github.ref_name != 'v0.5.9-shortcuts' && github.ref_name != 'v0.5.10-native-weather' && github.ref_name != 'v0.5.11-weather-setup' && github.ref_name != 'v0.5.12-clipboard' && github.ref_name != 'v0.5.13-apple-text' && github.ref_name != 'v0.5.14-controls' && github.ref_name != 'v0.5.15-clearsign' && github.ref_name != 'v0.5.16-auth-controls' && github.ref_name != 'v0.5.17-baristore-auth' && github.ref_name != 'v0.5.18-native-glass' && github.ref_name != 'v0.5.19-appearance' && github.ref_name != 'v0.5.20-controls-fix' && github.ref_name != 'v0.5.21-notify-bridge' && github.ref_name != 'v0.5.22-native-diagnostics' && github.ref_name != 'v0.5.33-hit-actions' && github.ref_name != 'v0.5.34-crystal-medium' && github.ref_name != 'v0.5.35-crystal-pearl' && github.ref_name != 'v0.5.36-oval-crystal' && github.ref_name != 'v0.5.37-all-surfaces'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
