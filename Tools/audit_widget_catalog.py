@@ -45,6 +45,12 @@ assert 'Medium04-Info' in small and 'AlbumWeatherGlyph.asset' in small
 assert 'VolteRounded-Bold' in small and 'こんにちは' in small
 assert 'ContainerRelativeShape()' in small
 assert 'isLowPowerModeEnabled' in small and 'SmallInfoBatteryPolicy.state' in small
+provider = small.split("private struct SmallInfoProvider:", 1)[1].split("private enum InfoTypography", 1)[0]
+assert "InfoBattery.read()" not in provider and "let battery:" not in provider
+assert "let battery = entry.isPreview ? InfoBattery.unavailable : InfoBattery.read()" in small
+assert "Timeline(entries: [entry]" in provider
+assert "entry.battery" not in small
+assert "device.isBatteryMonitoringEnabled = previous" in small
 assert 'Batería no disponible' in small and 'Clima no disponible' in small
 parser = argparse.ArgumentParser()
 parser.add_argument("--assets", type=Path)

@@ -42,11 +42,10 @@ extension SmallInfoBatteryPolicy {
         return (0...maxAge).contains(now.timeIntervalSince(event.at))
     }
     static func resolve(native: Bool?, event: SmallInfoBatteryEvent?, at now: Date) -> Bool? {
-        // A newly delivered system charger event beats a briefly stale UIDevice snapshot.
-        if let event, recentEvent(event, at: now, maxAge: 120) { return event.connected }
+        // Prefer the live system read. Charger events are an optional
+        // short-lived fallback only when UIKit cannot report a state.
         if let native { return native }
-        // Do not display an indefinitely stale charging icon if monitoring is unavailable.
-        if let event, recentEvent(event, at: now, maxAge: 900) { return event.connected }
+        if let event, recentEvent(event, at: now, maxAge: 120) { return event.connected }
         return nil
     }
 }

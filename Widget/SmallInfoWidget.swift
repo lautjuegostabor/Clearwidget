@@ -51,35 +51,24 @@ private struct InfoBattery {
     let level: Int?
     let state: SmallInfoBatteryState
     static let unavailable = InfoBattery(level: nil, state: .unknown)
-    @MainActor private static var pendingRead: Task<InfoBattery, Never>?
-    @MainActor static func read() async -> InfoBattery {
-        if let pendingRead { return await pendingRead.value }
-        let task = Task { @MainActor () -> InfoBattery in
-            let d = UIDevice.current
-            let previous = d.isBatteryMonitoringEnabled
-            d.isBatteryMonitoringEnabled = true
-            defer { d.isBatteryMonitoringEnabled = previous; pendingRead = nil }
-            var native = d.batteryState
-            var level = SmallInfoBatteryPolicy.level(d.batteryLevel)
-            for _ in 0..<2 where native == .unknown || level == nil {
-                try? await Task.sleep(nanoseconds: 50_000_000)
-                native = d.batteryState
-                level = SmallInfoBatteryPolicy.level(d.batteryLevel)
-            }
-            let plugged: Bool?
-            switch native {
-            case .charging, .full: plugged = true
-            case .unplugged: plugged = false
-            default: plugged = nil
-            }
-            let now = Date()
-            let resolved = SmallInfoBatteryPolicy.resolve(native: plugged, event: SmallInfoBatteryEventStore.read(), at: now)
-            let state = SmallInfoBatteryPolicy.state(level: level, plugged: resolved,
-                                                   lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
-            return InfoBattery(level: level, state: state)
+    // Read synchronously when SwiftUI evaluates Hello, not when its
+    // provider creates timeline entries. Restore the previous monitor flag.
+    // UIKit may still report a quantized level or an unknown state.
+    @MainActor static func read() -> InfoBattery {
+        let device = UIDevice.current
+        let previous = device.isBatteryMonitoringEnabled
+        device.isBatteryMonitoringEnabled = true
+        defer { device.isBatteryMonitoringEnabled = previous }
+        let level = SmallInfoBatteryPolicy.level(device.batteryLevel)
+        let plugged: Bool?
+        switch device.batteryState {
+        case .charging, .full: plugged = true
+        case .unplugged: plugged = false
+        default: plugged = nil
         }
-        pendingRead = task
-        return await task.value
+        let resolved = SmallInfoBatteryPolicy.resolve(native: plugged, event: SmallInfoBatteryEventStore.read(), at: Date())
+        return InfoBattery(level: level, state: SmallInfoBatteryPolicy.state(level: level, plugged: resolved,
+                           lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled))
     }
     var asset: String? {
         switch state {
@@ -98,18 +87,17 @@ private struct InfoBattery {
 private struct SmallInfoEntry: TimelineEntry {
     let date: Date
     let reading: WeatherReading
-    let battery: InfoBattery
+    let isPreview: Bool
     let configuration: SmallInfoConfiguration
 }
 private struct SmallInfoProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> SmallInfoEntry {
-        SmallInfoEntry(date: .now, reading: .empty, battery: .unavailable, configuration: SmallInfoConfiguration())
+        SmallInfoEntry(date: .now, reading: .empty, isPreview: true, configuration: SmallInfoConfiguration())
     }
     func snapshot(for configuration: SmallInfoConfiguration, in context: Context) async -> SmallInfoEntry {
         let now = Date()
-        let battery: InfoBattery = context.isPreview ? .unavailable : await InfoBattery.read()
         return SmallInfoEntry(date: now, reading: ForecastDisk.cached(at: now)?.reading(at: now) ?? .empty,
-                              battery: battery, configuration: configuration)
+                              isPreview: context.isPreview, configuration: configuration)
     }
     func timeline(for configuration: SmallInfoConfiguration, in context: Context) async -> Timeline<SmallInfoEntry> {
         if !context.isPreview && WidgetInteraction.current(at: .now) == nil &&
@@ -118,17 +106,12 @@ private struct SmallInfoProvider: AppIntentTimelineProvider {
         }
         let now = Date()
         let cache = ForecastDisk.cached(at: now)
-        let battery: InfoBattery = context.isPreview ? .unavailable : await InfoBattery.read()
-        // Battery sample is not fabricated for future entries. WidgetKit may defer refresh.
+        // The system clock already renders dynamically. Do not queue
+        // multiple copies of a view which WidgetKit might render in advance.
         let deadline = min(now.addingTimeInterval(300), ForecastDisk.nextRefresh(at: now, cache: cache))
-        var dates = [now]
-        var minute = Date(timeIntervalSince1970: (floor(now.timeIntervalSince1970/60)+1)*60)
-        while minute < deadline && dates.count < 6 {
-            dates.append(minute); minute = minute.addingTimeInterval(60)
-        }
-        return Timeline(entries: dates.map {
-            SmallInfoEntry(date: $0, reading: cache?.reading(at: $0) ?? .empty, battery: battery, configuration: configuration)
-        }, policy: .after(max(now.addingTimeInterval(60), deadline)))
+        let entry = SmallInfoEntry(date: now, reading: cache?.reading(at: now) ?? .empty,
+                                   isPreview: context.isPreview, configuration: configuration)
+        return Timeline(entries: [entry], policy: .after(max(now.addingTimeInterval(60), deadline)))
     }
 }
 private enum InfoTypography {
@@ -141,6 +124,7 @@ private enum InfoTypography {
         fontAvailable ? .custom("VolteRounded-Bold", size: size) : .system(size: size, weight: .bold, design: .rounded)
     }
 }
+@MainActor
 private struct SmallInfoView: View {
     let entry: SmallInfoEntry
     let finish: InfoFinish
@@ -213,6 +197,7 @@ private struct SmallInfoView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
     var body: some View {
+        let battery = entry.isPreview ? InfoBattery.unavailable : InfoBattery.read()
         GeometryReader { g in
             let s = min(g.size.width, g.size.height)/220
             ZStack {
@@ -258,7 +243,7 @@ private struct SmallInfoView: View {
                         }
                         .padding(.bottom, 5*s)
                         tap(config.battery, label: "Abrir Batería") {
-                            row(entry.battery.asset, entry.battery.text, s)
+                            row(battery.asset, battery.text, s)
                         }
                         .padding(.bottom, 9*s)
                         tap(config.weather, label: "Abrir Clima") {
