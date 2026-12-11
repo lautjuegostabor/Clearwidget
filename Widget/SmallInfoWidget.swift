@@ -4,18 +4,27 @@ import AppIntents
 import UIKit
 import CoreText
 
-enum InfoFinish: String, AppEnum {
+enum InfoFinish {
     case color, liquid, crystal
-    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Acabado"
-    static var caseDisplayRepresentations: [Self: DisplayRepresentation] = [
-        .color: "Colorida", .liquid: "Liquid Glass (prueba)", .crystal: "Crystal"
-    ]
+    var name: String {
+        switch self {
+        case .color: return "Hello · Colorida"
+        case .liquid: return "Hello · Liquid Glass"
+        case .crystal: return "Hello · Crystal"
+        }
+    }
+    var kind: String {
+        switch self {
+        case .color: return "ClearWidgetSmallInfoColor"
+        case .liquid: return "ClearWidgetSmallInfoGlass"
+        case .crystal: return "ClearWidgetSmallInfoCrystal"
+        }
+    }
     var defaultOuter: Double { self == .color ? 0.85 : self == .liquid ? 0.45 : 0.15 }
     var defaultInner: Double { self == .color ? 0.95 : self == .liquid ? 0.55 : 0.25 }
 }
 struct SmallInfoConfiguration: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Small · Hello"
-    @Parameter(title: "Acabado", default: .color) var finish: InfoFinish
     @Parameter(title: "Hola en japonés", default: false) var japanese: Bool
     @Parameter(title: "Opacidad exterior (automática si vacía)") var outer: AlbumOpacity?
     @Parameter(title: "Opacidad interior (automática si vacía)") var inner: AlbumOpacity?
@@ -26,7 +35,6 @@ struct SmallInfoConfiguration: WidgetConfigurationIntent {
     @Parameter(title: "Abrir Clima") var weather: SystemShortcut?
     static var parameterSummary: some ParameterSummary {
         Summary {
-            \.$finish
             \.$japanese
             \.$outer
             \.$inner
@@ -118,13 +126,14 @@ private enum InfoTypography {
 }
 private struct SmallInfoView: View {
     let entry: SmallInfoEntry
+    let finish: InfoFinish
     private let locale = Locale(identifier: "es_AR")
     private let outerColor = Color(red: 57/255, green: 64/255, blue: 80/255)
     private let innerColor = Color(red: 70/255, green: 77/255, blue: 95/255)
     private let japaneseColor = Color(red: 209/255, green: 219/255, blue: 192/255)
     private var config: SmallInfoConfiguration { entry.configuration }
-    private var outer: Double { config.outer?.fraction ?? config.finish.defaultOuter }
-    private var inner: Double { config.inner?.fraction ?? config.finish.defaultInner }
+    private var outer: Double { config.outer?.fraction ?? finish.defaultOuter }
+    private var inner: Double { config.inner?.fraction ?? finish.defaultInner }
     private func date(_ pattern: String) -> String {
         let f = DateFormatter()
         f.locale = locale; f.calendar = .autoupdatingCurrent; f.timeZone = .autoupdatingCurrent
@@ -182,10 +191,8 @@ private struct SmallInfoView: View {
         GeometryReader { g in
             let s = min(g.size.width, g.size.height)/220
             ZStack {
-                if config.finish == .crystal {
+                if finish == .crystal {
                     WidgetSurfaceLayer(surface: .crystal, alpha: outer)
-                } else if config.finish == .liquid {
-                    CatalogNativeGlass(opacity: outer)
                 }
                 ContainerRelativeShape().fill(outerColor.opacity(outer))
                 VStack(spacing: 5*s) {
@@ -228,7 +235,8 @@ private struct SmallInfoView: View {
                     .padding(.horizontal, 12*s)
                     .frame(maxHeight: .infinity, alignment: .center)
                     .background {
-                        ContainerRelativeShape().fill(innerColor.opacity(inner))
+                        RoundedRectangle(cornerRadius: 29*s, style: .continuous)
+                            .fill(innerColor.opacity(inner))
                             .allowsHitTesting(false)
                     }
                 }
@@ -242,14 +250,23 @@ private struct SmallInfoView: View {
     }
 }
 struct SmallInfoWidget: Widget {
+    let finish: InfoFinish
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "ClearWidgetCatalogSmallInfo", intent: SmallInfoConfiguration.self, provider: SmallInfoProvider()) { entry in
-            SmallInfoView(entry: entry)
+        AppIntentConfiguration(kind: finish.kind, intent: SmallInfoConfiguration.self, provider: SmallInfoProvider()) { entry in
+            SmallInfoView(entry: entry, finish: finish)
         }
-        .configurationDisplayName("Small · Hello")
-        .description("Hora, fecha, batería y clima; tres acabados, dos saludos.")
+        .configurationDisplayName(Text(finish.name))
+        .description("Hora, fecha, batería y clima; saludo configurable.")
         .supportedFamilies([.systemSmall])
         .contentMarginsDisabled()
         .containerBackgroundRemovable(true)
+    }
+}
+
+struct SmallInfoBundle: WidgetBundle {
+    var body: some Widget {
+        SmallInfoWidget(finish: .color)
+        SmallInfoWidget(finish: .liquid)
+        SmallInfoWidget(finish: .crystal)
     }
 }

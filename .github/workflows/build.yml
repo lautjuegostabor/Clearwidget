@@ -113,7 +113,7 @@ jobs:
           assert 'alpha: CGFloat(fraction)' in source
           assert '.position(x: 130*s, y: 130*s)' in source
           assert 'ClearWidgetAlbum' in widget
-          assert 'struct DedicatedAlbumWidget:' in widget
+          assert 'DedicatedAlbumWidget()' in widget
           assert 'RunSystemShortcutIntent(shortcut: shortcut)' in source
           assert 'let side: CGFloat = 248*s' in source
           assert 'let photoInset: CGFloat = 6*s' in source
@@ -124,14 +124,14 @@ jobs:
           assert '.clipShape(photoPath)' in source
           assert widget.count('outerOpacity: entry.configuration.albumOuterOpacity.fraction') == 2
           assert widget.count('innerOpacity: entry.configuration.albumInnerOpacity.fraction') == 4
-          assert 'struct NativeClearWidget:' in widget
-          assert 'struct CrystalMediumWidget:' in widget
+          assert 'NativeClearWidget()' in widget
+          assert 'CrystalMediumWidget()' in widget
           assert 'kind: "ClearWidgetCrystalMedium"' in widget
           assert 'ClearView(entry: crystalEntry(entry), crystal: true)' in widget
           assert 'if !crystal {' in widget
           assert '.frame(width: geometry.size.width, height: geometry.size.height)' in widget
-          assert 'struct AlbumGlassWidget:' in widget
-          assert 'struct AlbumGlassOvalWidget:' in widget
+          assert 'AlbumGlassWidget()' in widget
+          assert 'AlbumGlassOvalWidget()' in widget
           assert 'clockOval: true' in widget
           assert 'AlbumTypography.font(26*s)' in source
           assert 'CGSize(width: 80, height: 37)' in source
@@ -143,7 +143,7 @@ jobs:
           assert 'if clockOval {' in source
           surfaces=Path('Widget/WidgetSurface.swift').read_text()
           hook=Path('Widget/GlassDescriptorHook.m').read_text()
-          assert 'struct SurfaceVariantsBundle:' in widget
+          assert 'SurfaceVariantsBundle().body' in widget
           for kind in ["ClearWidgetCrystalSmall","ClearWidgetAlbumCrystal","ClearWidgetAlbumCrystalOval","ClearWidgetMedium04Crystal","ClearWidgetBlurSmall","ClearWidgetBlurMedium","ClearWidgetAlbumBlur","ClearWidgetAlbumBlurOval"]:
               assert (widget+Path('Widget/Medium04Widget.swift').read_text()).count('kind: "'+kind+'"') == 1, kind
               assert '@"'+kind+'"' in hook, kind
@@ -153,7 +153,7 @@ jobs:
           assert 'clockOval: oval' in widget
           medium04=Path('Widget/Medium04Widget.swift').read_text()
           for variant in ('Clear','Glass','Blur'):
-              assert f'struct Medium04{variant}Widget:' in medium04
+              assert f'Medium04{variant}Widget()' in widget
               assert f'kind: "ClearWidgetMedium04{variant}"' in medium04
           for parameter in ('backgroundOpacity','imageOpacity','buttonOpacity'):
               assert f'var {parameter}: AlbumOpacity' in medium04
@@ -207,10 +207,8 @@ jobs:
           assert widget.count('AlbumPhotoAlpha.apply(await AlbumPhotoSource.image') == 3
           assert all(f'= "{v} %"' in config or f': "{v} %"' in config for v in range(0,101,5))
           print('Alpha, action and opacity integration verified in source')
-          import subprocess
-          subprocess.run(['python3','Tools/audit_widget_catalog.py'], check=True)
           PY
-          xcrun swiftc -frontend -parse Widget/AlbumConfiguration.swift Widget/AlbumSmallView.swift App/AlbumPermissionPanel.swift Widget/ClearWidget.swift Widget/Medium04Widget.swift Widget/WidgetSurface.swift Widget/ClearSmallView.swift Widget/ClearSmall21View.swift Widget/CatalogFinish.swift Widget/SmallInfoWidget.swift
+          xcrun swiftc -frontend -parse Widget/AlbumConfiguration.swift Widget/AlbumSmallView.swift App/AlbumPermissionPanel.swift Widget/ClearWidget.swift Widget/Medium04Widget.swift Widget/WidgetSurface.swift Widget/ClearSmallView.swift Widget/ClearSmall21View.swift
       - name: Test weather shortcut clipboard recipe
         run: |
           set -euo pipefail
@@ -279,7 +277,7 @@ jobs:
       - name: Require private, verified Small Hello assets before compiling
         run: |
           set -euo pipefail
-          : "${CW_SMALL_INFO_ASSET_DIR:?Supply a private directory of verified SVG-derived resources and the original font; see CATALOG_DEVELOPMENT.md}"
+          : "${CW_SMALL_INFO_ASSET_DIR:?Supply private verified Small Hello resources}"
           python3 Tools/audit_widget_catalog.py --assets "$CW_SMALL_INFO_ASSET_DIR"
       - name: Generate project and build
         run: |

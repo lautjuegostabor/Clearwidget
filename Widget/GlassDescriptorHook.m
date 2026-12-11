@@ -69,10 +69,8 @@ static NSInteger CWDescriptorMode(id obj, Class descriptorClass, Class controlCl
     id value = ((id(*)(id,SEL))objc_msgSend)(obj,kind);
     if (![value isKindOfClass:NSString.class]) return CWAppearanceSystem;
     // The independent glass album uses the existing native material route (style 2).
-    // Catalog proof-of-concept uses one neutral descriptor per design.
-    // Finish selection is instance-local SwiftUI content, never a global write.
-    if ([value hasPrefix:@"ClearWidgetCatalog"]) return CWAppearanceClear;
-    if ([value isEqualToString:@"ClearWidgetAlbumGlass"] ||
+    if ([value isEqualToString:@"ClearWidgetSmallInfoGlass"] ||
+        [value isEqualToString:@"ClearWidgetAlbumGlass"] ||
         [value isEqualToString:@"ClearWidgetAlbumGlassOval"] ||
         [value isEqualToString:@"ClearWidgetMedium04Glass"] ||
         [value isEqualToString:@"ClearWidgetMedium04Blur"] ||
@@ -80,7 +78,8 @@ static NSInteger CWDescriptorMode(id obj, Class descriptorClass, Class controlCl
         [value isEqualToString:@"ClearWidgetBlurMedium"] ||
         [value isEqualToString:@"ClearWidgetAlbumBlur"] ||
         [value isEqualToString:@"ClearWidgetAlbumBlurOval"]) return CWAppearanceBlur;
-    if ([value isEqualToString:@"ClearWidgetMedium04Clear"] ||
+    if ([value isEqualToString:@"ClearWidgetSmallInfoCrystal"] ||
+        [value isEqualToString:@"ClearWidgetMedium04Clear"] ||
         [value isEqualToString:@"ClearWidgetCrystalMedium"] ||
         [value isEqualToString:@"ClearWidgetCrystalSmall"] ||
         [value isEqualToString:@"ClearWidgetAlbumCrystal"] ||

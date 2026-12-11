@@ -84,7 +84,6 @@ enum SmallDesign: String, AppEnum {
 struct ClearConfiguration: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Acciones de ClearWidget"
     static var description: IntentDescription = "Elegí las aplicaciones que abrirá cada pantalla."
-    @Parameter(title: "Acabado", default: .original) var finish: CatalogFinish
     @Parameter(title: "Acción principal") var home: SystemShortcut?
     @Parameter(title: "Opacidad del fondo", default: .full) var mediumBackgroundOpacity: AlbumOpacity
     @Parameter(title: "Opacidad de imágenes", default: .full) var mediumImageOpacity: AlbumOpacity
@@ -141,7 +140,6 @@ struct ClearConfiguration: WidgetConfigurationIntent {
                 \.$home
                 \.$weather
                 \.$calendar
-                \.$finish
                 \.$mediumBackgroundOpacity
                 \.$mediumImageOpacity
                 \.$mediumButtonOpacity
@@ -166,8 +164,7 @@ private struct Entry: TimelineEntry {
     var appearanceRecord: AppearanceRecord? = nil
     var albumPhoto: UIImage? = nil
     var forceNativeClear = false
-    var catalogAppearance: WidgetAppearance? = nil
-    var appearance: WidgetAppearance { catalogAppearance ?? (forceNativeClear ? .clear : (appearanceRecord?.selection ?? .system)) }
+    var appearance: WidgetAppearance { forceNativeClear ? .clear : (appearanceRecord?.selection ?? .system) }
 }
 
 private struct Provider: AppIntentTimelineProvider {
@@ -641,7 +638,6 @@ struct ClearWidget: Widget {
 // existing transparent descriptor without the shared SwiftUI glass overlay.
 struct AlbumWidgetConfiguration: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Álbum"
-    @Parameter(title: "Acabado", default: .clear) var finish: CatalogFinish
     @Parameter(title: "Álbum de Fotos") var album: AlbumEntity?
     @Parameter(title: "Abrir Fotos") var albumAction: SystemShortcut?
     @Parameter(title: "Abrir Reloj") var albumClockAction: SystemShortcut?
@@ -653,7 +649,6 @@ struct AlbumWidgetConfiguration: WidgetConfigurationIntent {
     @Parameter(title: "Orden de fotos", default: .shuffled) var albumOrder: AlbumOrder
     static var parameterSummary: some ParameterSummary {
         Summary {
-            \.$finish
             \.$album
             \.$albumRotation
             \.$albumOpacity
@@ -669,7 +664,6 @@ struct AlbumWidgetConfiguration: WidgetConfigurationIntent {
     fileprivate func asClearConfiguration() -> ClearConfiguration {
         var c = ClearConfiguration()
         c.design = .album
-        c.finish = finish
         c.album = album
         c.albumAction = albumAction
         c.albumClockAction = albumClockAction
@@ -988,163 +982,7 @@ private struct SurfaceVariantsBundle: WidgetBundle {
         AlbumCrystalOvalWidget()
         AlbumBlurOvalWidget()
         Medium04CrystalWidget()
-    }
-}
-
-
-struct SimpleSmallCatalogConfiguration: WidgetConfigurationIntent {
-    static var title: LocalizedStringResource = "Diseño pequeño"
-    @Parameter(title: "Acabado", default: .original) var finish: CatalogFinish
-    @Parameter(title: "Acción principal") var home: SystemShortcut?
-    static var parameterSummary: some ParameterSummary {
-        Summary { \.$finish; \.$home }
-    }
-    func converted(design: SmallDesign) -> ClearConfiguration {
-        var c = ClearConfiguration()
-        c.design = design
-        c.finish = finish
-        c.home = home
-        return c
-    }
-}
-
-struct AnimatedCatalogConfiguration: WidgetConfigurationIntent {
-    static var title: LocalizedStringResource = "Clear Small 21"
-    @Parameter(title: "Acabado", default: .original) var finish: CatalogFinish
-    @Parameter(title: "Abrir Calendario") var calendar: SystemShortcut?
-    @Parameter(title: "Abrir Clima") var weather: SystemShortcut?
-    @Parameter(title: "Abrir Actividad") var activityAction: SystemShortcut?
-    @Parameter(title: "Fuente de actividad", default: .miFitness) var activityProvider: ActivityProvider
-    @Parameter(title: "Otra fuente (nombre exacto)") var customActivitySource: String?
-    static var parameterSummary: some ParameterSummary {
-        Summary {
-            \.$finish
-            \.$calendar
-            \.$weather
-            \.$activityAction
-            \.$activityProvider
-            \.$customActivitySource
-        }
-    }
-    func converted() -> ClearConfiguration {
-        var c = ClearConfiguration()
-        c.design = .animated
-        c.finish = finish
-        c.calendar = calendar
-        c.weather = weather
-        c.activityAction = activityAction
-        c.activityProvider = activityProvider
-        c.customActivitySource = customActivitySource
-        return c
-    }
-}
-
-private struct SimpleSmallCatalogProvider: AppIntentTimelineProvider {
-    let design: SmallDesign
-    func placeholder(in context: Context) -> Entry {
-        Entry(date: .now, page: .home, weather: .empty, glass: .empty,
-              configuration: SimpleSmallCatalogConfiguration().converted(design: design))
-    }
-    func snapshot(for configuration: SimpleSmallCatalogConfiguration, in context: Context) async -> Entry {
-        await Provider().snapshot(for: configuration.converted(design: design), in: context)
-    }
-    func timeline(for configuration: SimpleSmallCatalogConfiguration, in context: Context) async -> Timeline<Entry> {
-        await Provider().timeline(for: configuration.converted(design: design), in: context)
-    }
-}
-
-private struct AnimatedCatalogProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> Entry {
-        Entry(date: .now, page: .home, weather: .empty, glass: .empty,
-              configuration: AnimatedCatalogConfiguration().converted())
-    }
-    func snapshot(for configuration: AnimatedCatalogConfiguration, in context: Context) async -> Entry {
-        await Provider().snapshot(for: configuration.converted(), in: context)
-    }
-    func timeline(for configuration: AnimatedCatalogConfiguration, in context: Context) async -> Timeline<Entry> {
-        await Provider().timeline(for: configuration.converted(), in: context)
-    }
-}
-
-private func catalogEntry(_ entry: Entry) -> Entry {
-    var copy = entry
-    copy.catalogAppearance = entry.configuration.finish.appearance
-    return copy
-}
-
-private struct SimpleSmallCatalogWidget: Widget {
-    let design: SmallDesign
-    let kind: String
-    let name: LocalizedStringResource
-    var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: kind, intent: SimpleSmallCatalogConfiguration.self,
-                               provider: SimpleSmallCatalogProvider(design: design)) { entry in
-            FamilyRoot(entry: catalogEntry(entry), surface: entry.configuration.finish.surface)
-        }
-        .configurationDisplayName(name)
-        .description("Elegí el acabado desde Editar widget.")
-        .supportedFamilies([.systemSmall])
-        .contentMarginsDisabled()
-        .containerBackgroundRemovable(true)
-    }
-}
-
-private struct AnimatedCatalogWidget: Widget {
-    var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "ClearWidgetCatalogSmall21", intent: AnimatedCatalogConfiguration.self,
-                               provider: AnimatedCatalogProvider()) { entry in
-            FamilyRoot(entry: catalogEntry(entry), surface: entry.configuration.finish.surface)
-        }
-        .configurationDisplayName("Clear Small 21")
-        .description("Calendario, clima y actividad; acabado configurable.")
-        .supportedFamilies([.systemSmall])
-        .contentMarginsDisabled()
-        .containerBackgroundRemovable(true)
-    }
-}
-
-private struct AlbumCatalogWidget: Widget {
-    let oval: Bool
-    var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: oval ? "ClearWidgetCatalogAlbumOval" : "ClearWidgetCatalogAlbum",
-                               intent: AlbumWidgetConfiguration.self, provider: DedicatedAlbumProvider()) { entry in
-            let c = entry.configuration
-            let f = c.finish
-            AlbumSmallView(photo: entry.albumPhoto, albumSelected: c.album != nil,
-                           weather: entry.glass.current, appearance: f.appearance,
-                           shortcut: c.albumAction, clockShortcut: c.albumClockAction,
-                           weatherShortcut: c.albumWeatherAction,
-                           outerOpacity: f == .original || f == .clear ? c.albumOuterOpacity.fraction : 0,
-                           innerOpacity: c.albumInnerOpacity.fraction, clockOval: oval)
-                .background {
-                    if f == .liquidGlass { CatalogNativeGlass() }
-                    else if f.surface != .original { WidgetSurfaceLayer(surface: f.surface) }
-                }
-        }
-        .configurationDisplayName(oval ? "Álbum · Óvalo" : "Álbum")
-        .description("Fotos, reloj y clima; acabado configurable.")
-        .supportedFamilies([.systemSmall])
-        .contentMarginsDisabled()
-        .containerBackgroundRemovable(true)
-    }
-}
-
-private struct MediumCatalogWidget: Widget {
-    var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "ClearWidgetCatalogMedium", intent: ClearConfiguration.self, provider: Provider()) { entry in
-            let f = entry.configuration.finish
-            // Preserve the original pearl raster of the existing Medium Crystal.
-            if f == .crystal {
-                ClearView(entry: catalogEntry(entry), crystal: true)
-            } else {
-                FamilyRoot(entry: catalogEntry(entry), surface: f.surface)
-            }
-        }
-        .configurationDisplayName("Clear Medium")
-        .description("Diseño original con sus acabados configurables.")
-        .supportedFamilies([.systemMedium])
-        .contentMarginsDisabled()
-        .containerBackgroundRemovable(true)
+        SmallInfoBundle().body
     }
 }
 
@@ -1152,13 +990,15 @@ private struct MediumCatalogWidget: Widget {
 struct ClearWidgetBundle: WidgetBundle {
     init() { CWInstallGlassDescriptorHook() }
     var body: some Widget {
-        SimpleSmallCatalogWidget(design: .glass, kind: "ClearWidgetCatalogGlassSmall7", name: "Glass Small 7")
-        SimpleSmallCatalogWidget(design: .clear, kind: "ClearWidgetCatalogSmall", name: "Clear Small")
-        AnimatedCatalogWidget()
-        AlbumCatalogWidget(oval: false)
-        AlbumCatalogWidget(oval: true)
-        MediumCatalogWidget()
-        Medium04CatalogWidget()
-        SmallInfoWidget()
+        ClearWidget()
+        DedicatedAlbumWidget()
+        AlbumGlassWidget()
+        AlbumGlassOvalWidget()
+        Medium04ClearWidget()
+        Medium04GlassWidget()
+        Medium04BlurWidget()
+        NativeClearWidget()
+        CrystalMediumWidget()
+        SurfaceVariantsBundle().body
     }
 }

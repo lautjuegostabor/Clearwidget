@@ -10,29 +10,22 @@ ROOT = Path(__file__).resolve().parent.parent
 widget = (ROOT / "Widget/ClearWidget.swift").read_text()
 medium = (ROOT / "Widget/Medium04Widget.swift").read_text()
 small = (ROOT / "Widget/SmallInfoWidget.swift").read_text()
-finish = (ROOT / "Widget/CatalogFinish.swift").read_text()
 hook = (ROOT / "Widget/GlassDescriptorHook.m").read_text()
 bundle = widget.split("@main\nstruct ClearWidgetBundle:", 1)[1]
-expected = [
-    'kind: "ClearWidgetCatalogGlassSmall7"',
-    'kind: "ClearWidgetCatalogSmall"',
-    'AnimatedCatalogWidget()',
-    'AlbumCatalogWidget(oval: false)',
-    'AlbumCatalogWidget(oval: true)',
-    'MediumCatalogWidget()',
-    'Medium04CatalogWidget()',
-    'SmallInfoWidget()',
-]
-for item in expected:
+for item in ("ClearWidget()", "DedicatedAlbumWidget()", "AlbumGlassWidget()",
+             "AlbumGlassOvalWidget()", "Medium04ClearWidget()", "Medium04GlassWidget()",
+             "Medium04BlurWidget()", "NativeClearWidget()", "CrystalMediumWidget()",
+             "SurfaceVariantsBundle().body"):
     assert bundle.count(item) == 1, item
-for legacy in ("DedicatedAlbumWidget()", "NativeClearWidget()", "CrystalMediumWidget()",
-               "SurfaceVariantsBundle().body", "AlbumGlassWidget()", "AlbumGlassOvalWidget()"):
-    assert legacy not in bundle, legacy
-assert 'case original, clear, liquidGlass, blur, crystal' in finish
-assert 'hasPrefix:@"ClearWidgetCatalog"' in hook
-assert 'CrystalSurface(alpha:' in widget and 'crystal: true' in widget
-assert 'case .crystal:' in medium and 'case .blur:' in medium
-for parameter in ("finish", "japanese", "outer", "inner", "home", "clock", "calendar", "battery", "weather"):
+assert "SmallInfoBundle().body" in widget
+for kind in ("ClearWidgetSmallInfoColor", "ClearWidgetSmallInfoGlass", "ClearWidgetSmallInfoCrystal"):
+    assert small.count('"' + kind + '"') == 1, kind
+for kind in ("ClearWidgetSmallInfoGlass", "ClearWidgetSmallInfoCrystal"):
+    assert '@"' + kind + '"' in hook
+assert "ClearWidgetCatalog" not in hook
+for finish in ("color", "liquid", "crystal"):
+    assert f"SmallInfoWidget(finish: .{finish})" in small
+for parameter in ("japanese", "outer", "inner", "home", "clock", "calendar", "battery", "weather"):
     assert f"var {parameter}:" in small and "\\.$" + parameter in small, parameter
 positions = [small.index("tap(config." + item + ", label:") for item in
              ("home", "clock", "calendar", "battery", "weather")]
@@ -56,4 +49,4 @@ if args.assets:
         w, h = struct.unpack(">II", raw[16:24])
         assert w == h and w >= 72, path
     print("Required font identity and icon file format verified; visual origin and license still require review.")
-print("Catalog structure, configuration, ordering, state logic markers verified.")
+print("Legacy registry and separate Hello finishes, configuration, ordering, state logic markers verified.")

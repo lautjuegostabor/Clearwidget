@@ -9,7 +9,6 @@ import UIKit
 // PNGs are the original unmodified resources; no screenshot of the wallpaper.
 struct Medium04Configuration: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Clear Medium 04"
-    @Parameter(title: "Acabado", default: .clear) var finish: CatalogFinish
     @Parameter(title: "Acción del saludo") var home: SystemShortcut?
     @Parameter(title: "Abrir Reloj") var clock: SystemShortcut?
     @Parameter(title: "Abrir Calendario") var calendar: SystemShortcut?
@@ -19,7 +18,6 @@ struct Medium04Configuration: WidgetConfigurationIntent {
     @Parameter(title: "Opacidad de botones", default: .full) var buttonOpacity: AlbumOpacity
     static var parameterSummary: some ParameterSummary {
         Summary {
-            \.$finish
             \.$home
             \.$clock
             \.$calendar
@@ -340,29 +338,6 @@ struct Medium04CrystalWidget: Widget {
         }
         .configurationDisplayName("Clear Medium 04 · Crystal")
         .description("Fecha, saludo, clima y reloj con superficie perlada translúcida.")
-        .supportedFamilies([.systemMedium])
-        .contentMarginsDisabled()
-        .containerBackgroundRemovable(true)
-    }
-}
-
-struct Medium04CatalogWidget: Widget {
-    var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: "ClearWidgetCatalogMedium04", intent: Medium04Configuration.self, provider: Medium04Provider()) { entry in
-            switch entry.configuration.finish {
-            case .original, .clear:
-                Medium04View(entry: entry, material: .clear)
-            case .liquidGlass:
-                Medium04View(entry: entry, material: .glass)
-                    .background { CatalogNativeGlass(opacity: entry.configuration.backgroundOpacity.fraction) }
-            case .blur:
-                Medium04View(entry: entry, material: .blur)
-            case .crystal:
-                Medium04View(entry: entry, material: .crystal)
-            }
-        }
-        .configurationDisplayName("Clear Medium 04")
-        .description("Fecha, saludo, clima y reloj; acabado configurable.")
         .supportedFamilies([.systemMedium])
         .contentMarginsDisabled()
         .containerBackgroundRemovable(true)
