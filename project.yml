@@ -85,6 +85,10 @@ targets:
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
 schemes:
+  ClearWidgetExtension:
+    build:
+      targets:
+        ClearWidgetExtension: all
   ClearWidget:
     build:
       targets:

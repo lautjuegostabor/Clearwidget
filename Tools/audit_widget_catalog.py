@@ -23,8 +23,16 @@ for kind in ("ClearWidgetSmallInfoColor", "ClearWidgetSmallInfoGlass", "ClearWid
 for kind in ("ClearWidgetSmallInfoGlass", "ClearWidgetSmallInfoCrystal"):
     assert '@"' + kind + '"' in hook
 assert "ClearWidgetCatalog" not in hook
-for finish in ("color", "liquid", "crystal"):
-    assert f"SmallInfoWidget(finish: .{finish})" in small
+for name, finish, kind in (("Color", "color", "ClearWidgetSmallInfoColor"),
+                           ("Glass", "liquid", "ClearWidgetSmallInfoGlass"),
+                           ("Crystal", "crystal", "ClearWidgetSmallInfoCrystal")):
+    declaration = f"private struct SmallInfo{name}Widget: Widget {{"
+    block = small.split(declaration, 1)[1].split("\n}\n", 1)[0]
+    assert f'AppIntentConfiguration(kind: "{kind}"' in block, name
+    assert f"SmallInfoView(entry: entry, finish: .{finish})" in block, name
+    assert "var body: some WidgetConfiguration" in block and "let finish:" not in block
+    assert small.splitlines().count(f"        SmallInfo{name}Widget()") == 1
+assert "Text(.currentDate" in small
 for parameter in ("japanese", "outer", "inner", "home", "clock", "calendar", "battery", "weather"):
     assert f"var {parameter}:" in small and "\\.$" + parameter in small, parameter
 positions = [small.index("tap(config." + item + ", label:") for item in

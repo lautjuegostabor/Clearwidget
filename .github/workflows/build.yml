@@ -275,6 +275,11 @@ jobs:
           /tmp/cw-small-info-battery-tests
           xcrun swiftc -frontend -parse Widget/SmallInfoWidget.swift Widget/SmallInfoBatteryPolicy.swift
           python3 Tools/audit_widget_catalog.py
+      - name: Compile widget extension against actual Apple SDK before building signing library
+        run: |
+          set -euo pipefail
+          xcodegen generate
+          xcodebuild -project ClearWidget.xcodeproj -scheme ClearWidgetExtension -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
       - name: Install native Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -286,7 +291,6 @@ jobs:
           set -euo pipefail
           xcodebuild -version
           xcodebuild -showsdks
-          xcodegen generate
           xcodebuild -project ClearWidget.xcodeproj -scheme ClearWidget -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
       - name: Verify and package unsigned IPA
         run: |

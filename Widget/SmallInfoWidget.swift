@@ -6,20 +6,6 @@ import CoreText
 
 enum InfoFinish {
     case color, liquid, crystal
-    var name: LocalizedStringResource {
-        switch self {
-        case .color: return "Hello · Colorida"
-        case .liquid: return "Hello · Liquid Glass"
-        case .crystal: return "Hello · Crystal"
-        }
-    }
-    var kind: String {
-        switch self {
-        case .color: return "ClearWidgetSmallInfoColor"
-        case .liquid: return "ClearWidgetSmallInfoGlass"
-        case .crystal: return "ClearWidgetSmallInfoCrystal"
-        }
-    }
     var defaultOuter: Double { self == .color ? 0.85 : self == .liquid ? 0.45 : 0.15 }
     var defaultInner: Double { self == .color ? 0.95 : self == .liquid ? 0.55 : 0.25 }
 }
@@ -214,7 +200,7 @@ private struct SmallInfoView: View {
                     }
                     VStack(spacing: 2*s) {
                         tap(config.clock, label: "Abrir Reloj") {
-                            Text(date("HH:mm"))
+                            Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(locale))
                                 .font(InfoTypography.font(39*s))
                                 .monospacedDigit()
                                 .lineLimit(1)
@@ -250,15 +236,38 @@ private struct SmallInfoView: View {
         .containerBackground(for: .widget) { Color.clear }
     }
 }
-struct SmallInfoWidget: Widget {
-    let finish: InfoFinish
-    init() { self.finish = .color }
-    init(finish: InfoFinish) { self.finish = finish }
+private struct SmallInfoColorWidget: Widget {
     var body: some WidgetConfiguration {
-        AppIntentConfiguration(kind: finish.kind, intent: SmallInfoConfiguration.self, provider: SmallInfoProvider()) { entry in
-            SmallInfoView(entry: entry, finish: finish)
+        AppIntentConfiguration(kind: "ClearWidgetSmallInfoColor", intent: SmallInfoConfiguration.self, provider: SmallInfoProvider()) { entry in
+            SmallInfoView(entry: entry, finish: .color)
         }
-        .configurationDisplayName(finish.name)
+        .configurationDisplayName("Hello · Colorida")
+        .description("Hora, fecha, batería y clima; saludo configurable.")
+        .supportedFamilies([.systemSmall])
+        .contentMarginsDisabled()
+        .containerBackgroundRemovable(true)
+    }
+}
+
+private struct SmallInfoGlassWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "ClearWidgetSmallInfoGlass", intent: SmallInfoConfiguration.self, provider: SmallInfoProvider()) { entry in
+            SmallInfoView(entry: entry, finish: .liquid)
+        }
+        .configurationDisplayName("Hello · Liquid Glass")
+        .description("Hora, fecha, batería y clima; saludo configurable.")
+        .supportedFamilies([.systemSmall])
+        .contentMarginsDisabled()
+        .containerBackgroundRemovable(true)
+    }
+}
+
+private struct SmallInfoCrystalWidget: Widget {
+    var body: some WidgetConfiguration {
+        AppIntentConfiguration(kind: "ClearWidgetSmallInfoCrystal", intent: SmallInfoConfiguration.self, provider: SmallInfoProvider()) { entry in
+            SmallInfoView(entry: entry, finish: .crystal)
+        }
+        .configurationDisplayName("Hello · Crystal")
         .description("Hora, fecha, batería y clima; saludo configurable.")
         .supportedFamilies([.systemSmall])
         .contentMarginsDisabled()
@@ -268,8 +277,8 @@ struct SmallInfoWidget: Widget {
 
 struct SmallInfoBundle: WidgetBundle {
     var body: some Widget {
-        SmallInfoWidget(finish: .color)
-        SmallInfoWidget(finish: .liquid)
-        SmallInfoWidget(finish: .crystal)
+        SmallInfoColorWidget()
+        SmallInfoGlassWidget()
+        SmallInfoCrystalWidget()
     }
 }

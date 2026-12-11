@@ -24,6 +24,17 @@ for directory, is_host in [(host, True), (widget, False)]:
         root=(directory/'Metadata.appintents/root.ssu.yaml').read_text()
         assert root.splitlines().count('    bundleIdentifier: '+info['CFBundleIdentifier'])==1
     else:
+        if info.get("CFBundleVersion") == "44":
+            hello = actions["SmallInfoConfiguration"]
+            params = {p["name"]:p for p in hello["parameters"]}
+            expected = {"japanese","outer","inner","home","clock","calendar","battery","weather"}
+            assert set(params) == expected, ("Hello configuration parameters", set(params))
+            for key in ("home","clock","calendar","battery","weather"):
+                p = params[key]
+                assert p["isOptional"] is True, key
+                entity = p["valueType"]["entity"]["wrapper"]["system"]
+                assert entity["contentTypeIdentifier"] == "com.apple.appintents.SystemShortcut", key
+            print("Hello configuration and all five native SystemShortcut parameters emitted")
         assert not ids & auto, 'Duplicate shortcut provider'
         assert 'ClearSignPreventiveIntent' not in actions, 'Signing action leaked into widget'
         assert actions['AdvanceSmall21'].get('allowedTargets') == target
