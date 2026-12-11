@@ -252,6 +252,8 @@ private struct SmallInfoView: View {
 }
 struct SmallInfoWidget: Widget {
     let finish: InfoFinish
+    init() { self.finish = .color }
+    init(finish: InfoFinish) { self.finish = finish }
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: finish.kind, intent: SmallInfoConfiguration.self, provider: SmallInfoProvider()) { entry in
             SmallInfoView(entry: entry, finish: finish)
