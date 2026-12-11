@@ -69,6 +69,9 @@ static NSInteger CWDescriptorMode(id obj, Class descriptorClass, Class controlCl
     id value = ((id(*)(id,SEL))objc_msgSend)(obj,kind);
     if (![value isKindOfClass:NSString.class]) return CWAppearanceSystem;
     // The independent glass album uses the existing native material route (style 2).
+    // Catalog proof-of-concept uses one neutral descriptor per design.
+    // Finish selection is instance-local SwiftUI content, never a global write.
+    if ([value hasPrefix:@"ClearWidgetCatalog"]) return CWAppearanceClear;
     if ([value isEqualToString:@"ClearWidgetAlbumGlass"] ||
         [value isEqualToString:@"ClearWidgetAlbumGlassOval"] ||
         [value isEqualToString:@"ClearWidgetMedium04Glass"] ||
