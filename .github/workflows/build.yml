@@ -12,10 +12,52 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: xcode-27
-    timeout-minutes: 20
+    runs-on: ${{ github.ref_name == 'development/widget-catalog-small-info' && 'macos-26' || 'xcode-27' }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - name: Provision official Xcode 27.2 on alternate Apple Silicon runner
+        if: github.ref_name == 'development/widget-catalog-small-info'
+        shell: bash
+        run: |
+          set -euo pipefail
+          uname -m
+          sw_vers
+          test "$(uname -m)" = arm64
+          if [ -x /Applications/Xcode_27.2.app/Contents/Developer/usr/bin/xcodebuild ]; then
+            echo "Exact toolchain is already installed"
+          else
+            # Probe official Apple CDN only. Do not use third-party binaries or credentials.
+            url='https://download.developer.apple.com/Developer_Tools/Xcode_27.2/Xcode_27.2.xip'
+            tmp="$(mktemp -d)"
+            curl --fail --silent --show-error --location --proto '=https' --range 0-31 --max-filesize 1048576 --max-time 30 "$url" -o "$tmp/probe"
+            python3 - "$tmp/probe" <<'PY'
+          import pathlib,sys
+          assert pathlib.Path(sys.argv[1]).read_bytes().startswith(b'xar!'), "Apple CDN did not return a XIP archive; do not download login pages."
+          PY
+            # Free space on disposable runner only, after confirming the download endpoint.
+            df -h /
+            for app in /Applications/Xcode*.app; do
+              [ -d "$app" ] || continue
+              case "$app" in /Applications/Xcode_27.2.app) ;; *) sudo rm -rf "$app";; esac
+            done
+            df -h /
+            cd "$tmp"
+            curl --fail --silent --show-error --location --proto '=https' --retry 2 --max-time 1200 "$url" -o Xcode_27.2.xip
+            xip --expand Xcode_27.2.xip
+            rm Xcode_27.2.xip
+            test -d Xcode.app
+            codesign --verify --deep --strict Xcode.app
+            spctl --assess --type execute Xcode.app
+            sudo mv Xcode.app /Applications/Xcode_27.2.app
+            sudo xcode-select --switch /Applications/Xcode_27.2.app/Contents/Developer
+            sudo xcodebuild -license accept
+            sudo xcodebuild -runFirstLaunch
+          fi
+          export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
+          xcodebuild -version | grep -E '^Xcode 27\.2(\.|$)'
+          test "$(xcrun --sdk iphoneos --show-sdk-version)" = 27.2
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
       - name: Select iOS 27 SDK or newer
         shell: bash
         run: |
