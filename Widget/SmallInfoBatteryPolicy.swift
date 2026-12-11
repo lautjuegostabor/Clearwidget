@@ -17,3 +17,36 @@ enum SmallInfoBatteryPolicy {
         return .unknown
     }
 }
+
+// Explicit charger automations execute directly in the widget extension,
+// so the existing local container is enough; no cross-app sharing or extra entitlement.
+struct SmallInfoBatteryEvent: Codable, Equatable {
+    let connected: Bool
+    let at: Date
+}
+enum SmallInfoBatteryEventStore {
+    private static let key = "clearwidget.hello.charger.v1"
+    static func read(defaults: UserDefaults = .standard) -> SmallInfoBatteryEvent? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(SmallInfoBatteryEvent.self, from: data)
+    }
+    static func save(_ event: SmallInfoBatteryEvent, defaults: UserDefaults = .standard) throws {
+        defaults.set(try JSONEncoder().encode(event), forKey: key)
+        guard read(defaults: defaults) == event else { throw CocoaError(.fileWriteUnknown) }
+    }
+    static let kinds = ["ClearWidgetSmallInfoColor", "ClearWidgetSmallInfoGlass", "ClearWidgetSmallInfoCrystal", "ClearWidgetSmallInfoPastel", "ClearWidgetSmallInfoUnified"]
+}
+extension SmallInfoBatteryPolicy {
+    static func recentEvent(_ event: SmallInfoBatteryEvent?, at now: Date, maxAge: TimeInterval) -> Bool {
+        guard let event else { return false }
+        return (0...maxAge).contains(now.timeIntervalSince(event.at))
+    }
+    static func resolve(native: Bool?, event: SmallInfoBatteryEvent?, at now: Date) -> Bool? {
+        // A newly delivered system charger event beats a briefly stale UIDevice snapshot.
+        if let event, recentEvent(event, at: now, maxAge: 120) { return event.connected }
+        if let native { return native }
+        // Do not display an indefinitely stale charging icon if monitoring is unavailable.
+        if let event, recentEvent(event, at: now, maxAge: 900) { return event.connected }
+        return nil
+    }
+}

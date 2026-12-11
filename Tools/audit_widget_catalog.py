@@ -18,14 +18,15 @@ for item in ("ClearWidget()", "DedicatedAlbumWidget()", "AlbumGlassWidget()",
              "SurfaceVariantsBundle().body"):
     assert bundle.splitlines().count('        ' + item) == 1, item
 assert "SmallInfoBundle().body" in widget
-for kind in ("ClearWidgetSmallInfoColor", "ClearWidgetSmallInfoGlass", "ClearWidgetSmallInfoCrystal"):
+for kind in ("ClearWidgetSmallInfoColor", "ClearWidgetSmallInfoGlass", "ClearWidgetSmallInfoCrystal", "ClearWidgetSmallInfoPastel", "ClearWidgetSmallInfoUnified"):
     assert small.count('"' + kind + '"') == 1, kind
-for kind in ("ClearWidgetSmallInfoGlass", "ClearWidgetSmallInfoCrystal"):
+for kind in ("ClearWidgetSmallInfoGlass", "ClearWidgetSmallInfoCrystal", "ClearWidgetSmallInfoUnified"):
     assert '@"' + kind + '"' in hook
 assert "ClearWidgetCatalog" not in hook
 for name, finish, kind in (("Color", "color", "ClearWidgetSmallInfoColor"),
                            ("Glass", "liquid", "ClearWidgetSmallInfoGlass"),
-                           ("Crystal", "crystal", "ClearWidgetSmallInfoCrystal")):
+                           ("Crystal", "crystal", "ClearWidgetSmallInfoCrystal"),
+                           ("Pastel", "pastel", "ClearWidgetSmallInfoPastel")):
     declaration = f"private struct SmallInfo{name}Widget: Widget {{"
     block = small.split(declaration, 1)[1].split("\n}\n", 1)[0]
     assert f'AppIntentConfiguration(kind: "{kind}"' in block, name
@@ -33,7 +34,9 @@ for name, finish, kind in (("Color", "color", "ClearWidgetSmallInfoColor"),
     assert "var body: some WidgetConfiguration" in block and "let finish:" not in block
     assert small.splitlines().count(f"        SmallInfo{name}Widget()") == 1
 assert "Text(.currentDate" in small
-for parameter in ("japanese", "outer", "inner", "home", "clock", "calendar", "battery", "weather"):
+assert 'SmallInfoView(entry: entry, finish: entry.configuration.style, unified: true)' in small
+assert small.splitlines().count("        SmallInfoUnifiedWidget()") == 1
+for parameter in ("showHello", "japanese", "pastelWeather", "style", "outer", "inner", "home", "clock", "calendar", "battery", "weather"):
     assert f"var {parameter}:" in small and "\\.$" + parameter in small, parameter
 positions = [small.index("tap(config." + item + ", label:") for item in
              ("home", "clock", "calendar", "battery", "weather")]

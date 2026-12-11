@@ -78,7 +78,8 @@ static NSInteger CWDescriptorMode(id obj, Class descriptorClass, Class controlCl
         [value isEqualToString:@"ClearWidgetBlurMedium"] ||
         [value isEqualToString:@"ClearWidgetAlbumBlur"] ||
         [value isEqualToString:@"ClearWidgetAlbumBlurOval"]) return CWAppearanceBlur;
-    if ([value isEqualToString:@"ClearWidgetSmallInfoCrystal"] ||
+    if ([value isEqualToString:@"ClearWidgetSmallInfoUnified"] ||
+        [value isEqualToString:@"ClearWidgetSmallInfoCrystal"] ||
         [value isEqualToString:@"ClearWidgetMedium04Clear"] ||
         [value isEqualToString:@"ClearWidgetCrystalMedium"] ||
         [value isEqualToString:@"ClearWidgetCrystalSmall"] ||

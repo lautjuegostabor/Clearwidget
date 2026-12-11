@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import json, pathlib, sys, plistlib
 host, widget = map(pathlib.Path, sys.argv[1:3])
-ids = {"AppleWeatherUpdateIntent", "ActivityUpdateIntent", "ClearWidgetStatusIntent"}
+ids = {"AppleWeatherUpdateIntent", "ActivityUpdateIntent", "ClearWidgetStatusIntent", "HelloBatteryEventIntent"}
 target = [{'extensionPointIdentifier':'com.apple.widgetkit-extension','type':3}]
 for directory, is_host in [(host, True), (widget, False)]:
     info = plistlib.loads((directory / 'Info.plist').read_bytes())
@@ -24,10 +24,10 @@ for directory, is_host in [(host, True), (widget, False)]:
         root=(directory/'Metadata.appintents/root.ssu.yaml').read_text()
         assert root.splitlines().count('    bundleIdentifier: '+info['CFBundleIdentifier'])==1
     else:
-        if info.get("CFBundleVersion") == "44":
+        if info.get("CFBundleVersion") == "45":
             hello = actions["SmallInfoConfiguration"]
             params = {p["name"]:p for p in hello["parameters"]}
-            expected = {"japanese","outer","inner","home","clock","calendar","battery","weather"}
+            expected = {"showHello","japanese","pastelWeather","style","outer","inner","home","clock","calendar","battery","weather"}
             assert set(params) == expected, ("Hello configuration parameters", set(params))
             for key in ("home","clock","calendar","battery","weather"):
                 p = params[key]

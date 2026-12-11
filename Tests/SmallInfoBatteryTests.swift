@@ -13,6 +13,23 @@ import Foundation
         }
         assert(SmallInfoBatteryPolicy.state(level: nil, plugged: nil, lowPower: false) == .unknown)
         assert(SmallInfoBatteryPolicy.state(level: nil, plugged: true, lowPower: false) == .charging)
-        print("305 state cases and 4 level cases passed")
+        let now = Date(timeIntervalSince1970: 10_000)
+        let disconnected = SmallInfoBatteryEvent(connected: false, at: now)
+        let connected = SmallInfoBatteryEvent(connected: true, at: now)
+        assert(SmallInfoBatteryPolicy.resolve(native: true, event: disconnected, at: now) == false)
+        assert(SmallInfoBatteryPolicy.resolve(native: false, event: connected, at: now) == true)
+        assert(SmallInfoBatteryPolicy.resolve(native: true, event: disconnected, at: now.addingTimeInterval(121)) == true)
+        assert(SmallInfoBatteryPolicy.resolve(native: nil, event: connected, at: now.addingTimeInterval(899)) == true)
+        assert(SmallInfoBatteryPolicy.resolve(native: nil, event: connected, at: now.addingTimeInterval(901)) == nil)
+        assert(SmallInfoBatteryPolicy.resolve(native: nil, event: connected, at: now.addingTimeInterval(-1)) == nil)
+        assert(SmallInfoBatteryPolicy.resolve(native: nil, event: nil, at: now) == nil)
+        let suite = "hello.battery.test." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        try! SmallInfoBatteryEventStore.save(connected, defaults: defaults)
+        assert(SmallInfoBatteryEventStore.read(defaults: defaults) == connected)
+        try! SmallInfoBatteryEventStore.save(disconnected, defaults: defaults)
+        assert(SmallInfoBatteryEventStore.read(defaults: defaults) == disconnected)
+        print("305 state cases, 4 level cases, 7 event-resolution cases and 2 persistence checks passed")
     }
 }

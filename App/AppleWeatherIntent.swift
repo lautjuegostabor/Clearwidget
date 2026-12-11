@@ -127,12 +127,29 @@ struct ClearWidgetStatusIntent: AppIntent {
         return .result(value: result)
     }
 }
+struct HelloBatteryEventIntent: AppIntent {
+    static var title: LocalizedStringResource = "Actualizar batería ClearWidget"
+    static var description = IntentDescription("Usá Conectado al enchufar el cargador y Desconectado al retirarlo, en las automatizaciones existentes.")
+    static var isDiscoverable = true
+    static var openAppWhenRun = false
+    static var allowedExecutionTargets: IntentExecutionTargets { .widgetKitExtension }
+    @Parameter(title: "Conectado") var connected: Bool
+    static var parameterSummary: some ParameterSummary { Summary("Cargador conectado: \(\.$connected)") }
+    @MainActor func perform() async throws -> some IntentResult {
+        guard Bundle.main.bundleURL.pathExtension == "appex" else { throw ShortcutTargetError.wrongTarget }
+        try SmallInfoBatteryEventStore.save(SmallInfoBatteryEvent(connected: connected, at: Date()))
+        WidgetInteraction.mark()
+        for kind in SmallInfoBatteryEventStore.kinds { WidgetCenter.shared.reloadTimelines(ofKind: kind) }
+        return .result()
+    }
+}
 #if CLEARWIDGET_HOST
 struct ClearWidgetShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: AppleWeatherUpdateIntent(), phrases: ["Guardar clima en \(.applicationName)"], shortTitle: "Guardar clima de Apple", systemImageName: "cloud.sun")
         AppShortcut(intent: ActivityUpdateIntent(), phrases: ["Guardar actividad en \(.applicationName)"], shortTitle: "Guardar actividad", systemImageName: "figure.walk")
         AppShortcut(intent: ClearWidgetStatusIntent(), phrases: ["Diagnóstico de \(.applicationName)"], shortTitle: "Diagnóstico ClearWidget", systemImageName: "info.circle")
+        AppShortcut(intent: HelloBatteryEventIntent(), phrases: ["Actualizar batería en \(.applicationName)"], shortTitle: "Actualizar batería", systemImageName: "battery.100percent")
         AppShortcut(intent: ClearSignPreventiveIntent(), phrases: ["Comprobar firma de \(.applicationName)"], shortTitle: "Comprobar renovación ClearSign", systemImageName: "checkmark.shield")
     }
 }
