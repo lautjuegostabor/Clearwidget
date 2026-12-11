@@ -6,7 +6,7 @@ import CoreText
 
 enum InfoFinish {
     case color, liquid, crystal
-    var name: String {
+    var name: LocalizedStringResource {
         switch self {
         case .color: return "Hello · Colorida"
         case .liquid: return "Hello · Liquid Glass"
@@ -47,31 +47,32 @@ struct SmallInfoConfiguration: WidgetConfigurationIntent {
     }
 }
 private struct InfoBattery {
-    enum State { case normal, charging, saving, critical, unknown }
     let level: Int?
-    let state: State
+    let state: SmallInfoBatteryState
     static let unavailable = InfoBattery(level: nil, state: .unknown)
     @MainActor static func read() -> InfoBattery {
         let d = UIDevice.current
         let previous = d.isBatteryMonitoringEnabled
         d.isBatteryMonitoringEnabled = true
         defer { d.isBatteryMonitoringEnabled = previous }
-        let raw = d.batteryLevel
-        let level = raw.isFinite && (0...1).contains(raw) ? Int((raw * 100).rounded()) : nil
-        let state: State
-        if d.batteryState == .charging || d.batteryState == .full { state = .charging }
-        else if ProcessInfo.processInfo.isLowPowerModeEnabled { state = .saving }
-        else if let level, level <= 10 { state = .critical }
-        else if d.batteryState == .unplugged { state = .normal }
-        else { state = .unknown }
+        let level = SmallInfoBatteryPolicy.level(d.batteryLevel)
+        let plugged: Bool?
+        switch d.batteryState {
+        case .charging, .full: plugged = true
+        case .unplugged: plugged = false
+        default: plugged = nil
+        }
+        let state = SmallInfoBatteryPolicy.state(level: level, plugged: plugged,
+                                               lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
         return InfoBattery(level: level, state: state)
     }
-    var asset: String {
+    var asset: String? {
         switch state {
         case .charging: return "SmallInfoRecharge"
         case .saving: return "SmallInfoBatterySaving"
         case .critical: return "SmallInfoBatteryCritical"
-        default: return "SmallInfoBattery"
+        case .normal: return "SmallInfoBattery"
+        case .unknown: return nil
         }
     }
     var text: String {
@@ -255,7 +256,7 @@ struct SmallInfoWidget: Widget {
         AppIntentConfiguration(kind: finish.kind, intent: SmallInfoConfiguration.self, provider: SmallInfoProvider()) { entry in
             SmallInfoView(entry: entry, finish: finish)
         }
-        .configurationDisplayName(Text(finish.name))
+        .configurationDisplayName(finish.name)
         .description("Hora, fecha, batería y clima; saludo configurable.")
         .supportedFamilies([.systemSmall])
         .contentMarginsDisabled()

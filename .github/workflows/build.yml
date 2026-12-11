@@ -274,11 +274,18 @@ jobs:
           targets: aarch64-apple-ios
       - name: Build pinned ClearSign static library
         run: bash Tools/build_clearsign.sh
-      - name: Require private, verified Small Hello assets before compiling
+      - name: Require private, verified Small Hello and legacy Album assets before compiling
         run: |
           set -euo pipefail
           : "${CW_SMALL_INFO_ASSET_DIR:?Supply private verified Small Hello resources}"
+          : "${CW_ALBUM_REFERENCE_IPA:?Supply verified Album reference IPA}"
           python3 Tools/audit_widget_catalog.py --assets "$CW_SMALL_INFO_ASSET_DIR"
+          mkdir -p /tmp/cw-album-verified
+          python3 Tools/verify_album_resources.py /tmp/cw-album-verified --reference "$CW_ALBUM_REFERENCE_IPA"
+          xcrun swiftc -swift-version 5 Widget/SmallInfoBatteryPolicy.swift Tests/SmallInfoBatteryTests.swift -o /tmp/cw-small-info-battery-tests
+          /tmp/cw-small-info-battery-tests
+          xcrun swiftc -frontend -parse Widget/SmallInfoWidget.swift Widget/SmallInfoBatteryPolicy.swift
+          python3 Tools/audit_widget_catalog.py
       - name: Generate project and build
         run: |
           set -euo pipefail

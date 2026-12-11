@@ -33,7 +33,7 @@ assert positions == sorted(positions)
 assert 'Medium04-Info' in small and 'AlbumWeatherGlyph.asset' in small
 assert 'VolteRounded-Bold' in small and 'こんにちは' in small
 assert 'ContainerRelativeShape()' in small
-assert 'isLowPowerModeEnabled' in small and 'd.batteryState == .charging' in small
+assert 'isLowPowerModeEnabled' in small and 'SmallInfoBatteryPolicy.state' in small
 assert 'Batería no disponible' in small and 'Clima no disponible' in small
 parser = argparse.ArgumentParser()
 parser.add_argument("--assets", type=Path)
