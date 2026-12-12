@@ -36,10 +36,10 @@ for name, finish, kind in (("Color", "color", "ClearWidgetSmallInfoColor"),
 assert "Text(.currentDate" in small
 assert 'SmallInfoView(entry: entry, finish: entry.configuration.style, unified: true)' in small
 assert small.splitlines().count("        SmallInfoUnifiedWidget()") == 1
-for parameter in ("showHello", "japanese", "pastelWeather", "style", "outer", "inner", "home", "clock", "calendar", "battery", "weather"):
+for parameter in ("showHello", "japanese", "pastelWeather", "style", "outer", "inner", "home", "clock", "calendar", "event", "weather"):
     assert f"var {parameter}:" in small and "\\.$" + parameter in small, parameter
-positions = [small.index("tap(config." + item + ", label:") for item in
-             ("home", "clock", "calendar", "battery", "weather")]
+positions = [small.index("tap(config." + item) for item in
+             ("home", "clock", "calendar", "event", "weather")]
 assert positions == sorted(positions)
 assert 'Medium04-Info' in small and 'AlbumWeatherGlyph.asset' in small
 assert 'VolteRounded-Bold' in small and 'こんにちは' in small

@@ -27,9 +27,9 @@ for directory, is_host in [(host, True), (widget, False)]:
         if info.get("CFBundleVersion") == "47":
             hello = actions["SmallInfoConfiguration"]
             params = {p["name"]:p for p in hello["parameters"]}
-            expected = {"showHello","japanese","pastelWeather","style","outer","inner","home","clock","calendar","battery","weather"}
+            expected = {"showHello","japanese","pastelWeather","style","outer","inner","home","clock","calendar","event","weather"}
             assert set(params) == expected, ("Hello configuration parameters", set(params))
-            for key in ("home","clock","calendar","battery","weather"):
+            for key in ("home","clock","calendar","event","weather"):
                 p = params[key]
                 assert p["isOptional"] is True, key
                 entity = p["valueType"]["entity"]["wrapper"]["system"]

@@ -29,7 +29,7 @@ struct SmallInfoConfiguration: WidgetConfigurationIntent {
     @Parameter(title: "Acción Hello") var home: SystemShortcut?
     @Parameter(title: "Abrir Reloj") var clock: SystemShortcut?
     @Parameter(title: "Abrir Calendario") var calendar: SystemShortcut?
-    @Parameter(title: "Abrir próximo evento") var battery: SystemShortcut?
+    @Parameter(title: "Abrir próximo evento") var event: SystemShortcut?
     @Parameter(title: "Abrir Clima") var weather: SystemShortcut?
     static var parameterSummary: some ParameterSummary {
         Summary {
@@ -42,7 +42,7 @@ struct SmallInfoConfiguration: WidgetConfigurationIntent {
             \.$home
             \.$clock
             \.$calendar
-            \.$battery
+            \.$event
             \.$weather
         }
     }
@@ -213,8 +213,8 @@ private struct SmallInfoView: View {
                     row("SmallInfoCalendar", "Hoy es " + date("EEEE d") + "\n" + date("'de' MMMM"), s, tint: blue)
                 }
                 .position(x: 120*s, y: 116*s)
-                // Preserve the old parameter identifier to migrate existing widget actions.
-                tap(config.battery ?? config.calendar, label: "Abrir próximo evento") {
+                // A previously configured battery action must not open the wrong app.
+                tap(config.event ?? config.calendar, label: "Abrir próximo evento") {
                     row(entry.event.asset, entry.event.text(at: entry.date), s, tint: green)
                         .privacySensitive()
                 }
