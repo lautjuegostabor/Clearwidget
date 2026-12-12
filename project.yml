@@ -7,8 +7,8 @@ settings:
   base:
     SWIFT_VERSION: '5.0'
     SWIFT_INCLUDE_PATHS: '$(inherited) $(PROJECT_DIR)/Native/AppearanceNotify/include'
-    MARKETING_VERSION: '0.5.42'
-    CURRENT_PROJECT_VERSION: '48'
+    MARKETING_VERSION: '0.5.43'
+    CURRENT_PROJECT_VERSION: '49'
     CODE_SIGNING_ALLOWED: 'NO'
 targets:
   ClearWidget:
@@ -46,8 +46,8 @@ targets:
         CFBundleDevelopmentRegion: es
         INAlternativeAppNames:
           - INAlternativeAppName: ClearWidget
-        CFBundleShortVersionString: "0.5.42"
-        CFBundleVersion: "48"
+        CFBundleShortVersionString: "0.5.43"
+        CFBundleVersion: "49"
         NSLocationWhenInUseUsageDescription: "ClearWidget usa tu ubicación solo para consultar el clima del lugar donde estés."
         NSCalendarsFullAccessUsageDescription: "ClearWidget lee el próximo evento para mostrarlo en Hello. Los datos permanecen en tu dispositivo."
         NSCalendarsUsageDescription: "ClearWidget lee el próximo evento para mostrarlo en Hello."
@@ -80,8 +80,8 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: "\u2800"
-        CFBundleShortVersionString: "0.5.42"
-        CFBundleVersion: "48"
+        CFBundleShortVersionString: "0.5.43"
+        CFBundleVersion: "49"
         NSCalendarsFullAccessUsageDescription: "ClearWidget lee el próximo evento para mostrarlo en Hello. Los datos permanecen en tu dispositivo."
         NSCalendarsUsageDescription: "ClearWidget lee el próximo evento para mostrarlo en Hello."
         NSPhotoLibraryUsageDescription: "El widget muestra las fotos del álbum que elegiste."

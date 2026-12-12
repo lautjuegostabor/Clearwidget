@@ -76,5 +76,16 @@ if args.assets:
     assert len(manifest) == 50
     for name, digest in manifest.items():
         assert hashlib.sha256((folder / name).read_bytes()).hexdigest() == digest, name
-    print("Original font, 25 original icon inputs and 50 separately rendered white/Grimoire resources verified.")
+    # Reject the original calendar regression: the solid rectangle had no soft layer.
+    from PIL import Image
+    from collections import Counter
+    for mode in ("White","Grimoire"):
+        for name in ("SmallInfoCalendar","SmallInfoEventPlus","SmallInfoEventOne"):
+            im = Image.open(folder / (f"Hello{mode}-{name}.png")).convert("RGBA")
+            alpha = Counter(im.getchannel("A").getdata())
+            assert alpha[89] > 100 and alpha[255] > 100, (mode,name)
+        for name in ("cloud","clouds"):
+            im = Image.open(folder / (f"Hello{mode}-AlbumWeather-{name}.png")).convert("RGBA")
+            assert all(p[:3] == (255,255,255) for p in im.getdata() if p[3] > 0), (mode,name)
+    print("Verified icon manifest, both Plumpy alpha layers, neutral clouds and original font.")
 print("Legacy registry, separate Hello finishes, calendar selection, fixed geometry and global tint verified.")
