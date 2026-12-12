@@ -48,11 +48,13 @@ assert 'InfoBattery' not in small and 'SmallInfoBatteryPolicy' not in small
 assert 'HelloCalendarSource.shared.read' in small
 assert 'HelloEventPolicy.refresh' in small
 assert 'config.showHello || config.japanese' in small
-assert 'InfoTypography.font(25*s)' in small and 'InfoTypography.font(11.5*s)' in small
+assert 'InfoTypography.font(23*s)' in small and 'InfoTypography.font(11.5*s)' in small
 assert '.frame(width: 224*s, height: 193*s)' in small
 for x in ('y: 116*s','y: 159*s','y: 202*s'):
     assert x in small
-assert 'config.pastelWeather ? tint : .white' in small
+assert '"HelloGrimoire-" : "HelloWhite-"' in small
+assert 'withTintColor' not in small
+assert '.position(x: 130*s, y: 72*s)' in small
 assert 'Clima no disponible' in small
 parser = argparse.ArgumentParser()
 parser.add_argument("--assets", type=Path)
@@ -69,5 +71,10 @@ if args.assets:
         assert w == h and w >= 72, path
     originals = sorted(folder.glob("AlbumWeather-*.png"))
     assert len(originals) == 22, ("Original weather count", len(originals))
-    print("Original font identity, both exact event icon files and 22 original weather icons verified.")
+    import json
+    manifest = json.loads((folder / "HelloIconManifest.json").read_text())
+    assert len(manifest) == 50
+    for name, digest in manifest.items():
+        assert hashlib.sha256((folder / name).read_bytes()).hexdigest() == digest, name
+    print("Original font, 25 original icon inputs and 50 separately rendered white/Grimoire resources verified.")
 print("Legacy registry, separate Hello finishes, calendar selection, fixed geometry and global tint verified.")

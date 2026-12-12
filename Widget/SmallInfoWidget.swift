@@ -109,10 +109,10 @@ private struct SmallInfoView: View {
         guard entry.reading.current != nil else { return "Clima no disponible" }
         return "\(GlassCondition.description(entry.reading.code)), con \(WeatherReading.degrees(entry.reading.current))C"
     }
-    @ViewBuilder private func image(_ name: String, tint: UIColor? = nil) -> some View {
+    @ViewBuilder private func image(_ name: String) -> some View {
         if let url = Bundle.main.url(forResource: name, withExtension: "png"),
            let img = UIImage(contentsOfFile: url.path) {
-            Image(uiImage: tint.map { img.withTintColor($0, renderingMode: .alwaysOriginal) } ?? img).resizable().widgetAccentedRenderingMode(.fullColor).scaledToFit()
+            Image(uiImage: img).resizable().widgetAccentedRenderingMode(.fullColor).scaledToFit()
         } else {
             // No imitation or wrong Plumpy asset; missing resources are caught by the release preflight.
             Color.clear
@@ -134,23 +134,11 @@ private struct SmallInfoView: View {
         .accessibilityLabel(label)
         .accessibilityHint(shortcut == nil ? "Elegí la acción en Editar widget" : "Abrir aplicación configurada")
     }
-    // Exact Grimoire ControlPalette component values, not an approximation.
-    private let blue = UIColor(red: 0.45, green: 0.66, blue: 0.85, alpha: 1)
-    private let green = UIColor(red: 0.45, green: 0.73, blue: 0.62, alpha: 1)
-    private let yellow = UIColor(red: 0.80, green: 0.69, blue: 0.42, alpha: 1)
-    private let red = UIColor(red: 0.79, green: 0.49, blue: 0.52, alpha: 1)
-    private func weatherTint(_ glyph: String?) -> UIColor {
-        switch glyph {
-        case "sun", "sunrise", "sunset", "rain-cloud": return yellow
-        case "cloud-lightning", "duststorm": return red
-        case "windy-weather", "night-wind": return green
-        default: return blue
-        }
-    }
-    private func row(_ asset: String?, _ value: String, _ s: CGFloat, tint: UIColor) -> some View {
+    // Distinct raster identities prevent stale dynamic tint and preserve Plumpy alpha.
+    private func row(_ asset: String?, _ value: String, _ s: CGFloat) -> some View {
         HStack(spacing: 8*s) {
             Group {
-                if let asset { image(asset, tint: config.pastelWeather ? tint : .white) }
+                if let asset { image((config.pastelWeather ? "HelloGrimoire-" : "HelloWhite-") + asset) }
                 else { Color.clear }
             }
             .frame(width: 16*s, height: 16*s)
@@ -204,25 +192,25 @@ private struct SmallInfoView: View {
                 .accessibilityHidden(!config.showHello && !config.japanese)
                 tap(config.clock, label: "Abrir Reloj") {
                     Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(locale))
-                        .font(InfoTypography.font(25*s))
+                        .font(InfoTypography.font(23*s))
                         .monospacedDigit().lineLimit(1)
                         .frame(width: 190*s, height: 32*s, alignment: .leading)
                 }
-                .position(x: 127*s, y: 70*s)
+                .position(x: 130*s, y: 72*s)
                 tap(config.calendar, label: "Abrir Calendario") {
-                    row("SmallInfoCalendar", "Hoy es " + date("EEEE d") + "\n" + date("'de' MMMM"), s, tint: blue)
+                    row("SmallInfoCalendar", "Hoy es " + date("EEEE d") + "\n" + date("'de' MMMM"), s)
                 }
                 .position(x: 120*s, y: 116*s)
                 // A previously configured battery action must not open the wrong app.
                 tap(config.event ?? config.calendar, label: "Abrir próximo evento") {
-                    row(entry.event.asset, entry.event.text(at: entry.date), s, tint: green)
+                    row(entry.event.asset, entry.event.text(at: entry.date), s)
                         .privacySensitive()
                 }
                 .position(x: 120*s, y: 159*s)
                 tap(config.weather, label: "Abrir Clima") {
                     let glyph = AlbumWeatherGlyph.asset(condition: entry.reading.appleCondition,
                                                        code: entry.reading.code, day: entry.reading.isDay)
-                    row(glyph.map { "AlbumWeather-" + $0 }, weatherText, s, tint: weatherTint(glyph))
+                    row(glyph.map { "AlbumWeather-" + $0 }, weatherText, s)
                 }
                 .position(x: 120*s, y: 202*s)
             }

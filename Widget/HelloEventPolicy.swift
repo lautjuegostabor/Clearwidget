@@ -4,6 +4,7 @@ struct HelloCalendarEvent: Equatable, Sendable {
     let title: String
     let start: Date
     let allDay: Bool
+    var end: Date? = nil
 }
 enum HelloEventReading: Equatable, Sendable {
     case permission, unavailable, empty, event(HelloCalendarEvent)
@@ -19,13 +20,13 @@ enum HelloEventReading: Equatable, Sendable {
         switch self {
         case .permission: return "Permití Calendario\nen ClearWidget"
         case .unavailable: return "Calendario\nno disponible"
-        case .empty: return "Sin eventos próximos"
+        case .empty: return "No hay eventos para\nel día de hoy"
         case .event(let event):
             let f = DateFormatter()
             f.locale = Locale(identifier: "es_AR")
             f.calendar = calendar; f.timeZone = calendar.timeZone
             let day: String
-            if calendar.isDate(event.start, inSameDayAs: now) { day = "Hoy" }
+            if calendar.isDate(event.start, inSameDayAs: now) || (event.start < now && (event.end.map { $0 > now } ?? false)) { day = "Hoy" }
             else if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(event.start, inSameDayAs: tomorrow) { day = "Mañana" }
             else { f.dateFormat = "EEE d MMM"; day = f.string(from: event.start) }
             f.dateFormat = "HH:mm"
@@ -35,8 +36,12 @@ enum HelloEventReading: Equatable, Sendable {
     }
 }
 enum HelloEventPolicy {
-    static func next(_ events: [HelloCalendarEvent], at now: Date) -> HelloEventReading {
-        guard let next = events.filter({ $0.start >= now }).min(by: {
+    static func next(_ events: [HelloCalendarEvent], at now: Date, calendar: Calendar = .autoupdatingCurrent) -> HelloEventReading {
+        guard let limit = calendar.date(byAdding: .day, value: 2, to: calendar.startOfDay(for: now)) else { return .unavailable }
+        let eligible = events.filter { item in
+            item.start < limit && (item.start >= now || (item.end.map { $0 > now } ?? false))
+        }
+        guard let next = eligible.min(by: {
             $0.start == $1.start ? $0.title < $1.title : $0.start < $1.start
         }) else { return .empty }
         return .event(next)
@@ -44,7 +49,10 @@ enum HelloEventPolicy {
     static func refresh(at now: Date, event: HelloEventReading, weather: Date, calendar: Calendar = .autoupdatingCurrent) -> Date {
         var next = min(now.addingTimeInterval(900), weather)
         if let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) { next = min(next, midnight) }
-        if case .event(let item) = event { next = min(next, item.start.addingTimeInterval(1)) }
+        if case .event(let item) = event {
+            if item.start > now { next = min(next, item.start) }
+            if let end = item.end, end > now { next = min(next, end) }
+        }
         return max(now.addingTimeInterval(1), next)
     }
     static let kinds = ["ClearWidgetSmallInfoColor","ClearWidgetSmallInfoGlass","ClearWidgetSmallInfoCrystal","ClearWidgetSmallInfoPastel","ClearWidgetSmallInfoUnified"]
