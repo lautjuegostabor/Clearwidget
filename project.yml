@@ -7,8 +7,8 @@ settings:
   base:
     SWIFT_VERSION: '5.0'
     SWIFT_INCLUDE_PATHS: '$(inherited) $(PROJECT_DIR)/Native/AppearanceNotify/include'
-    MARKETING_VERSION: '0.5.40'
-    CURRENT_PROJECT_VERSION: '46'
+    MARKETING_VERSION: '0.5.41'
+    CURRENT_PROJECT_VERSION: '47'
     CODE_SIGNING_ALLOWED: 'NO'
 targets:
   ClearWidget:
@@ -28,6 +28,7 @@ targets:
       - path: Widget/AppearanceNotify.swift
       - path: Widget/AlbumConfiguration.swift
       - path: Widget/SmallInfoBatteryPolicy.swift
+      - path: Widget/HelloEventPolicy.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.clearwidget.app
@@ -45,9 +46,11 @@ targets:
         CFBundleDevelopmentRegion: es
         INAlternativeAppNames:
           - INAlternativeAppName: ClearWidget
-        CFBundleShortVersionString: "0.5.40"
-        CFBundleVersion: "46"
+        CFBundleShortVersionString: "0.5.41"
+        CFBundleVersion: "47"
         NSLocationWhenInUseUsageDescription: "ClearWidget usa tu ubicación solo para consultar el clima del lugar donde estés."
+        NSCalendarsFullAccessUsageDescription: "ClearWidget lee el próximo evento para mostrarlo en Hello. Los datos permanecen en tu dispositivo."
+        NSCalendarsUsageDescription: "ClearWidget lee el próximo evento para mostrarlo en Hello."
         NSPhotoLibraryUsageDescription: "Elegí un álbum de Fotos para mostrarlo de manera local en tu widget."
         UILaunchScreen: {}
         BGTaskSchedulerPermittedIdentifiers: [com.clearwidget.app.clearsign]
@@ -77,8 +80,10 @@ targets:
       path: Widget/Info.plist
       properties:
         CFBundleDisplayName: "\u2800"
-        CFBundleShortVersionString: "0.5.40"
-        CFBundleVersion: "46"
+        CFBundleShortVersionString: "0.5.41"
+        CFBundleVersion: "47"
+        NSCalendarsFullAccessUsageDescription: "ClearWidget lee el próximo evento para mostrarlo en Hello. Los datos permanecen en tu dispositivo."
+        NSCalendarsUsageDescription: "ClearWidget lee el próximo evento para mostrarlo en Hello."
         NSPhotoLibraryUsageDescription: "El widget muestra las fotos del álbum que elegiste."
         UIAppFonts: [Dosis-Bold.ttf]
         NSWidgetWantsLocation: true

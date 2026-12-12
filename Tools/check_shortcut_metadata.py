@@ -24,7 +24,7 @@ for directory, is_host in [(host, True), (widget, False)]:
         root=(directory/'Metadata.appintents/root.ssu.yaml').read_text()
         assert root.splitlines().count('    bundleIdentifier: '+info['CFBundleIdentifier'])==1
     else:
-        if info.get("CFBundleVersion") == "46":
+        if info.get("CFBundleVersion") == "47":
             hello = actions["SmallInfoConfiguration"]
             params = {p["name"]:p for p in hello["parameters"]}
             expected = {"showHello","japanese","pastelWeather","style","outer","inner","home","clock","calendar","battery","weather"}

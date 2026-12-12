@@ -44,20 +44,16 @@ assert positions == sorted(positions)
 assert 'Medium04-Info' in small and 'AlbumWeatherGlyph.asset' in small
 assert 'VolteRounded-Bold' in small and 'こんにちは' in small
 assert 'ContainerRelativeShape()' in small
-assert 'isLowPowerModeEnabled' in small and 'SmallInfoBatteryPolicy.state' in small
-provider = small.split("private struct SmallInfoProvider:", 1)[1].split("private enum InfoTypography", 1)[0]
-assert "InfoBattery.read()" not in provider and "let battery:" not in provider
-assert "let battery = entry.isPreview ? InfoBattery.unavailable : InfoBattery.read()" in small
-assert "Timeline(entries: [entry]" in provider
-assert "entry.battery" not in small
-assert ".opacity(config.showHello ? 1 : 0)" in small
-assert ".allowsHitTesting(config.showHello)" in small
-assert "if config.showHello {" not in small
-assert "InfoTypography.font(26*s)" in small
-assert "VStack(alignment: .leading, spacing: 9*s)" in small
-assert ".padding(.bottom," not in small
-assert "device.isBatteryMonitoringEnabled = previous" in small
-assert 'Batería no disponible' in small and 'Clima no disponible' in small
+assert 'InfoBattery' not in small and 'SmallInfoBatteryPolicy' not in small
+assert 'HelloCalendarSource.shared.read' in small
+assert 'HelloEventPolicy.refresh' in small
+assert 'config.showHello || config.japanese' in small
+assert 'InfoTypography.font(25*s)' in small and 'InfoTypography.font(11.5*s)' in small
+assert '.frame(width: 224*s, height: 193*s)' in small
+for x in ('y: 116*s','y: 159*s','y: 202*s'):
+    assert x in small
+assert 'config.pastelWeather ? tint : .white' in small
+assert 'Clima no disponible' in small
 parser = argparse.ArgumentParser()
 parser.add_argument("--assets", type=Path)
 args = parser.parse_args()
@@ -65,7 +61,7 @@ if args.assets:
     folder = args.assets
     font = folder / "VolteRounded-Bold.ttf"
     assert hashlib.sha256(font.read_bytes()).hexdigest() == "b3d000f9cf04b72278c3194876de2abb62e302bd6d9acabacd936549c0a3e822"
-    for name in ("Calendar", "Battery", "Recharge", "BatterySaving", "BatteryCritical"):
+    for name in ("Calendar", "EventPlus", "EventOne"):
         path = folder / ("SmallInfo" + name + ".png")
         raw = path.read_bytes()
         assert len(raw) > 128 and raw[:8] == b"\x89PNG\r\n\x1a\n" and raw[12:16] == b"IHDR", path
@@ -73,10 +69,5 @@ if args.assets:
         assert w == h and w >= 72, path
     originals = sorted(folder.glob("AlbumWeather-*.png"))
     assert len(originals) == 22, ("Original weather count", len(originals))
-    for src in originals:
-        suffix = src.name.removeprefix("AlbumWeather-")
-        out = folder / ("SmallInfoWeatherPastel-" + suffix)
-        raw = out.read_bytes()
-        assert raw[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", raw[16:24]) == (96, 96), out
-    print("Original font identity, required battery/calendar icons and all 22 pastel weather icons verified.")
-print("Legacy registry and separate Hello finishes, configuration, ordering, state logic markers verified.")
+    print("Original font identity, both exact event icon files and 22 original weather icons verified.")
+print("Legacy registry, separate Hello finishes, calendar selection, fixed geometry and global tint verified.")

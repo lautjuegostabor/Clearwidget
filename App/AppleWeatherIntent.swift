@@ -129,7 +129,7 @@ struct ClearWidgetStatusIntent: AppIntent {
 }
 struct HelloBatteryEventIntent: AppIntent {
     static var title: LocalizedStringResource = "Actualizar batería ClearWidget"
-    static var description = IntentDescription("Usá Conectado al enchufar el cargador y Desconectado al retirarlo, en las automatizaciones existentes.")
+    static var description = IntentDescription("Acción heredada para conservar tus automatizaciones. Hello ahora muestra el próximo evento.")
     static var isDiscoverable = true
     static var openAppWhenRun = false
     static var allowedExecutionTargets: IntentExecutionTargets { .widgetKitExtension }

@@ -21,15 +21,15 @@ enum InfoFinish: String, AppEnum {
 struct SmallInfoConfiguration: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Small · Hello"
     @Parameter(title: "Mostrar Hello", default: true) var showHello: Bool
-    @Parameter(title: "Hola en japonés", default: false) var japanese: Bool
-    @Parameter(title: "Clima en colores pastel", default: false) var pastelWeather: Bool
+    @Parameter(title: "Mostrar こんにちは", default: false) var japanese: Bool
+    @Parameter(title: "Todos los iconos en colores Grimoire", default: false) var pastelWeather: Bool
     @Parameter(title: "Acabado (solo Unificada)", default: .color) var style: InfoFinish
     @Parameter(title: "Opacidad exterior (automática si vacía)") var outer: AlbumOpacity?
     @Parameter(title: "Opacidad interior (automática si vacía)") var inner: AlbumOpacity?
     @Parameter(title: "Acción Hello") var home: SystemShortcut?
     @Parameter(title: "Abrir Reloj") var clock: SystemShortcut?
     @Parameter(title: "Abrir Calendario") var calendar: SystemShortcut?
-    @Parameter(title: "Abrir Batería") var battery: SystemShortcut?
+    @Parameter(title: "Abrir próximo evento") var battery: SystemShortcut?
     @Parameter(title: "Abrir Clima") var weather: SystemShortcut?
     static var parameterSummary: some ParameterSummary {
         Summary {
@@ -47,71 +47,32 @@ struct SmallInfoConfiguration: WidgetConfigurationIntent {
         }
     }
 }
-private struct InfoBattery {
-    let level: Int?
-    let state: SmallInfoBatteryState
-    static let unavailable = InfoBattery(level: nil, state: .unknown)
-    // Read synchronously when SwiftUI evaluates Hello, not when its
-    // provider creates timeline entries. Restore the previous monitor flag.
-    // UIKit may still report a quantized level or an unknown state.
-    @MainActor static func read() -> InfoBattery {
-        let device = UIDevice.current
-        let previous = device.isBatteryMonitoringEnabled
-        device.isBatteryMonitoringEnabled = true
-        defer { device.isBatteryMonitoringEnabled = previous }
-        let level = SmallInfoBatteryPolicy.level(device.batteryLevel)
-        let plugged: Bool?
-        switch device.batteryState {
-        case .charging, .full: plugged = true
-        case .unplugged: plugged = false
-        default: plugged = nil
-        }
-        let resolved = SmallInfoBatteryPolicy.resolve(native: plugged, event: SmallInfoBatteryEventStore.read(), at: Date())
-        return InfoBattery(level: level, state: SmallInfoBatteryPolicy.state(level: level, plugged: resolved,
-                           lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled))
-    }
-    var asset: String? {
-        switch state {
-        case .charging: return "SmallInfoRecharge"
-        case .saving: return "SmallInfoBatterySaving"
-        case .critical: return "SmallInfoBatteryCritical"
-        case .normal: return "SmallInfoBattery"
-        case .unknown: return level == nil ? nil : "SmallInfoBattery"
-        }
-    }
-    var text: String {
-        guard let level else { return "Batería no disponible" }
-        return "Tenés un \(level)% restante de batería"
-    }
-}
 private struct SmallInfoEntry: TimelineEntry {
     let date: Date
     let reading: WeatherReading
-    let isPreview: Bool
+    let event: HelloEventReading
     let configuration: SmallInfoConfiguration
 }
 private struct SmallInfoProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> SmallInfoEntry {
-        SmallInfoEntry(date: .now, reading: .empty, isPreview: true, configuration: SmallInfoConfiguration())
+        SmallInfoEntry(date: .now, reading: .empty, event: .preview, configuration: SmallInfoConfiguration())
     }
     func snapshot(for configuration: SmallInfoConfiguration, in context: Context) async -> SmallInfoEntry {
         let now = Date()
+        let event = context.isPreview ? HelloEventReading.preview : await HelloCalendarSource.shared.read(at: now)
         return SmallInfoEntry(date: now, reading: ForecastDisk.cached(at: now)?.reading(at: now) ?? .empty,
-                              isPreview: context.isPreview, configuration: configuration)
+                              event: event, configuration: configuration)
     }
     func timeline(for configuration: SmallInfoConfiguration, in context: Context) async -> Timeline<SmallInfoEntry> {
-        if !context.isPreview && WidgetInteraction.current(at: .now) == nil &&
-           !SmallInfoBatteryPolicy.recentEvent(SmallInfoBatteryEventStore.read(), at: .now, maxAge: 60) {
+        if !context.isPreview && WidgetInteraction.current(at: .now) == nil {
             await WeatherService.shared.refreshIfDue(at: .now)
         }
         let now = Date()
         let cache = ForecastDisk.cached(at: now)
-        // The system clock already renders dynamically. Do not queue
-        // multiple copies of a view which WidgetKit might render in advance.
-        let deadline = min(now.addingTimeInterval(300), ForecastDisk.nextRefresh(at: now, cache: cache))
-        let entry = SmallInfoEntry(date: now, reading: cache?.reading(at: now) ?? .empty,
-                                   isPreview: context.isPreview, configuration: configuration)
-        return Timeline(entries: [entry], policy: .after(max(now.addingTimeInterval(60), deadline)))
+        let event = context.isPreview ? HelloEventReading.preview : await HelloCalendarSource.shared.read(at: now)
+        let refresh = HelloEventPolicy.refresh(at: now, event: event, weather: ForecastDisk.nextRefresh(at: now, cache: cache))
+        return Timeline(entries: [SmallInfoEntry(date: now, reading: cache?.reading(at: now) ?? .empty,
+                                  event: event, configuration: configuration)], policy: .after(refresh))
     }
 }
 private enum InfoTypography {
@@ -148,10 +109,10 @@ private struct SmallInfoView: View {
         guard entry.reading.current != nil else { return "Clima no disponible" }
         return "\(GlassCondition.description(entry.reading.code)), con \(WeatherReading.degrees(entry.reading.current))C"
     }
-    @ViewBuilder private func image(_ name: String) -> some View {
+    @ViewBuilder private func image(_ name: String, tint: UIColor? = nil) -> some View {
         if let url = Bundle.main.url(forResource: name, withExtension: "png"),
            let img = UIImage(contentsOfFile: url.path) {
-            Image(uiImage: img).resizable().widgetAccentedRenderingMode(.fullColor).scaledToFit()
+            Image(uiImage: tint.map { img.withTintColor($0, renderingMode: .alwaysOriginal) } ?? img).resizable().widgetAccentedRenderingMode(.fullColor).scaledToFit()
         } else {
             // No imitation or wrong Plumpy asset; missing resources are caught by the release preflight.
             Color.clear
@@ -173,35 +134,41 @@ private struct SmallInfoView: View {
         .accessibilityLabel(label)
         .accessibilityHint(shortcut == nil ? "Elegí la acción en Editar widget" : "Abrir aplicación configurada")
     }
-    private func weatherAsset(_ glyph: String) -> String {
-        let pastel = "SmallInfoWeatherPastel-" + glyph
-        if config.pastelWeather && Bundle.main.url(forResource: pastel, withExtension: "png") != nil { return pastel }
-        return "AlbumWeather-" + glyph
+    // Exact Grimoire ControlPalette component values, not an approximation.
+    private let blue = UIColor(red: 0.45, green: 0.66, blue: 0.85, alpha: 1)
+    private let green = UIColor(red: 0.45, green: 0.73, blue: 0.62, alpha: 1)
+    private let yellow = UIColor(red: 0.80, green: 0.69, blue: 0.42, alpha: 1)
+    private let red = UIColor(red: 0.79, green: 0.49, blue: 0.52, alpha: 1)
+    private func weatherTint(_ glyph: String?) -> UIColor {
+        switch glyph {
+        case "sun", "sunrise", "sunset", "rain-cloud": return yellow
+        case "cloud-lightning", "duststorm": return red
+        case "windy-weather", "night-wind": return green
+        default: return blue
+        }
     }
-    private func row(_ asset: String?, _ value: String, _ s: CGFloat) -> some View {
-        HStack(spacing: 7*s) {
+    private func row(_ asset: String?, _ value: String, _ s: CGFloat, tint: UIColor) -> some View {
+        HStack(spacing: 8*s) {
             Group {
-                if let asset { image(asset) }
+                if let asset { image(asset, tint: config.pastelWeather ? tint : .white) }
                 else { Color.clear }
             }
-            .frame(width: 17*s, height: 17*s)
+            .frame(width: 16*s, height: 16*s)
             .accessibilityHidden(true)
             Text(value)
-                .font(InfoTypography.font(12*s))
+                .font(InfoTypography.font(11.5*s))
                 .lineLimit(2)
-                .minimumScaleFactor(0.75)
+                .minimumScaleFactor(0.85)
                 .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(minHeight: 17*s, alignment: .center)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(width: 190*s, height: 34*s, alignment: .leading)
     }
     var body: some View {
-        let battery = entry.isPreview ? InfoBattery.unavailable : InfoBattery.read()
         GeometryReader { g in
-            let s = min(g.size.width, g.size.height)/220
-            ZStack {
+            let s = min(g.size.width, g.size.height)/240
+            let side = 240*s
+            ZStack(alignment: .topLeading) {
                 if finish == .crystal {
                     WidgetSurfaceLayer(surface: .crystal, alpha: outer)
                 } else if finish == .blur {
@@ -211,57 +178,55 @@ private struct SmallInfoView: View {
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
                 ContainerRelativeShape().fill(outerColor.opacity(outer))
-                VStack(spacing: 5*s) {
-                    // Reserve the identical header slot with or without Hello.
-                    tap(config.home, label: "Hello") {
-                        HStack(spacing: 4*s) {
-                            image("Medium04-Info")
-                                .frame(width: 49*s, height: 16*s)
-                            if config.japanese {
-                                Text("- こんにちは")
-                                    .font(.system(size: 13*s, weight: .bold, design: .rounded))
-                                    .foregroundStyle(japaneseColor)
-                                    .lineLimit(1)
-                            }
-                            Spacer(minLength: 0)
+                // The approved mockup uses a fixed inner panel, independent of content.
+                RoundedRectangle(cornerRadius: 30*s, style: .continuous)
+                    .fill(innerColor.opacity(inner))
+                    .frame(width: 224*s, height: 193*s)
+                    .position(x: 120*s, y: 135.5*s)
+                    .allowsHitTesting(false)
+                tap(config.home, label: "Saludo") {
+                    HStack(spacing: 4*s) {
+                        if config.showHello {
+                            image("Medium04-Info").frame(width: 49*s, height: 16*s)
                         }
-                        .frame(height: 22*s)
-                        .padding(.horizontal, 11*s)
+                        if config.japanese {
+                            Text(config.showHello ? "- こんにちは" : "こんにちは")
+                                .font(.system(size: 12*s, weight: .bold, design: .rounded))
+                                .foregroundStyle(japaneseColor).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
                     }
-                    .opacity(config.showHello ? 1 : 0)
-                    .allowsHitTesting(config.showHello)
-                    .accessibilityHidden(!config.showHello)
-                    VStack(alignment: .leading, spacing: 9*s) {
-                        tap(config.clock, label: "Abrir Reloj") {
-                            Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(locale))
-                                .font(InfoTypography.font(26*s))
-                                .monospacedDigit()
-                                .lineLimit(1)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .frame(height: 32*s)
-                        }
-                        tap(config.calendar, label: "Abrir Calendario") {
-                            row("SmallInfoCalendar", "Hoy es " + date("EEEE d 'de' MMMM"), s)
-                        }
-                        tap(config.battery, label: "Abrir Batería") {
-                            row(battery.asset, battery.text, s)
-                        }
-                        tap(config.weather, label: "Abrir Clima") {
-                            let glyph = AlbumWeatherGlyph.asset(condition: entry.reading.appleCondition,
-                                                               code: entry.reading.code, day: entry.reading.isDay)
-                            row(glyph.map { weatherAsset($0) }, weatherText, s)
-                        }
-                    }
-                    .padding(.horizontal, 12*s)
-                    .frame(maxHeight: .infinity, alignment: .center)
-                    .background {
-                        RoundedRectangle(cornerRadius: 29*s, style: .continuous)
-                            .fill(innerColor.opacity(inner))
-                            .allowsHitTesting(false)
-                    }
+                    .frame(width: 190*s, height: 24*s, alignment: .leading)
                 }
-                .padding(10*s)
+                .position(x: 130*s, y: 21*s)
+                .opacity(config.showHello || config.japanese ? 1 : 0)
+                .allowsHitTesting(config.showHello || config.japanese)
+                .accessibilityHidden(!config.showHello && !config.japanese)
+                tap(config.clock, label: "Abrir Reloj") {
+                    Text(.currentDate, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(locale))
+                        .font(InfoTypography.font(25*s))
+                        .monospacedDigit().lineLimit(1)
+                        .frame(width: 190*s, height: 32*s, alignment: .leading)
+                }
+                .position(x: 127*s, y: 70*s)
+                tap(config.calendar, label: "Abrir Calendario") {
+                    row("SmallInfoCalendar", "Hoy es " + date("EEEE d") + "\n" + date("'de' MMMM"), s, tint: blue)
+                }
+                .position(x: 120*s, y: 116*s)
+                // Preserve the old parameter identifier to migrate existing widget actions.
+                tap(config.battery ?? config.calendar, label: "Abrir próximo evento") {
+                    row(entry.event.asset, entry.event.text(at: entry.date), s, tint: green)
+                        .privacySensitive()
+                }
+                .position(x: 120*s, y: 159*s)
+                tap(config.weather, label: "Abrir Clima") {
+                    let glyph = AlbumWeatherGlyph.asset(condition: entry.reading.appleCondition,
+                                                       code: entry.reading.code, day: entry.reading.isDay)
+                    row(glyph.map { "AlbumWeather-" + $0 }, weatherText, s, tint: weatherTint(glyph))
+                }
+                .position(x: 120*s, y: 202*s)
             }
+            .frame(width: side, height: side)
             .foregroundStyle(.white)
             .clipShape(ContainerRelativeShape())
             .frame(width: g.size.width, height: g.size.height)
@@ -275,7 +240,7 @@ private struct SmallInfoColorWidget: Widget {
             SmallInfoView(entry: entry, finish: .color)
         }
         .configurationDisplayName("Hello · Colorida original")
-        .description("Hora, fecha, batería y clima; saludo configurable.")
+        .description("Hora, fecha, próximo evento y clima; saludo configurable.")
         .supportedFamilies([.systemSmall])
         .contentMarginsDisabled()
         .containerBackgroundRemovable(true)
@@ -288,7 +253,7 @@ private struct SmallInfoGlassWidget: Widget {
             SmallInfoView(entry: entry, finish: .liquid)
         }
         .configurationDisplayName("Hello · Liquid Glass")
-        .description("Hora, fecha, batería y clima; saludo configurable.")
+        .description("Hora, fecha, próximo evento y clima; saludo configurable.")
         .supportedFamilies([.systemSmall])
         .contentMarginsDisabled()
         .containerBackgroundRemovable(true)
@@ -301,7 +266,7 @@ private struct SmallInfoCrystalWidget: Widget {
             SmallInfoView(entry: entry, finish: .crystal)
         }
         .configurationDisplayName("Hello · Crystal")
-        .description("Hora, fecha, batería y clima; saludo configurable.")
+        .description("Hora, fecha, próximo evento y clima; saludo configurable.")
         .supportedFamilies([.systemSmall])
         .contentMarginsDisabled()
         .containerBackgroundRemovable(true)

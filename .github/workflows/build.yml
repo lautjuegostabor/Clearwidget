@@ -268,12 +268,14 @@ jobs:
           assert isinstance(x['current']['time'],int)
           print('ECMWF response schema verified')
           PY
-      - name: Audit new Hello widget and battery policy
+      - name: Audit Hello calendar policy and preserved legacy battery action
         run: |
           set -euo pipefail
           xcrun swiftc -swift-version 5 Widget/SmallInfoBatteryPolicy.swift Tests/SmallInfoBatteryTests.swift -o /tmp/cw-small-info-battery-tests
           /tmp/cw-small-info-battery-tests
-          xcrun swiftc -frontend -parse Widget/SmallInfoWidget.swift Widget/SmallInfoBatteryPolicy.swift
+          xcrun swiftc -swift-version 5 Widget/HelloEventPolicy.swift Tests/HelloEventTests.swift -o /tmp/cw-hello-event-tests
+          /tmp/cw-hello-event-tests
+          xcrun swiftc -frontend -parse Widget/SmallInfoWidget.swift Widget/HelloCalendarSource.swift Widget/HelloEventPolicy.swift App/HelloCalendarPermissionPanel.swift
           python3 Tools/audit_widget_catalog.py
       - name: Compile widget extension against actual Apple SDK before building signing library
         run: |
@@ -302,6 +304,7 @@ jobs:
           python3 Tools/fetch_medium04.py "$ext"
           python3 -m venv /tmp/cw-crystal-tools
           /tmp/cw-crystal-tools/bin/pip install 'numpy>=2,<3' 'Pillow>=11,<13'
+          /tmp/cw-crystal-tools/bin/python Tools/fetch_hello_events.py "$ext"
           frame="${CW_ORIGINAL_FRAME:-OriginalAssets/IMG_6090.png}"
           if [ ! -f "$frame" ]; then
             mkdir -p OriginalAssets
@@ -321,10 +324,11 @@ jobs:
           for path, bundle in zip(sys.argv[1:], ["com.clearwidget.app", "com.clearwidget.app.widget"]):
               p = plistlib.loads((pathlib.Path(path) / "Info.plist").read_bytes())
               assert p["CFBundleIdentifier"] == bundle, p
-              assert p["CFBundleShortVersionString"] == "0.5.40", p
-              assert p["CFBundleVersion"] == "46", p
+              assert p["CFBundleShortVersionString"] == "0.5.41", p
+              assert p["CFBundleVersion"] == "47", p
               assert p["CFBundleDisplayName"] == chr(0x2800), p
               assert p["NSPhotoLibraryUsageDescription"], p
+              assert p["NSCalendarsFullAccessUsageDescription"], p
           widget = plistlib.loads((pathlib.Path(sys.argv[2]) / "Info.plist").read_bytes())
           assert "Dosis-Bold.ttf" in widget.get("UIAppFonts", [])
           print("Verified bundle IDs, Photos permissions, registered font filename, versions")
@@ -345,8 +349,8 @@ jobs:
           mkdir -p Payload
           cp -R "$app" Payload/
           # Deliberately intermediate: verified private assets are restored locally.
-          zip -qry ClearWidget-v0.5.40-intermediate.zip Payload
-          unzip -t ClearWidget-v0.5.40-intermediate.zip
+          zip -qry ClearWidget-v0.5.41-intermediate.zip Payload
+          unzip -t ClearWidget-v0.5.41-intermediate.zip
       - name: Fetch original free PNG icons for private final packaging
         continue-on-error: true
         run: |
@@ -362,9 +366,9 @@ jobs:
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
-          name: ClearWidget-v0.5.40-build-output
+          name: ClearWidget-v0.5.41-build-output
           path: |
-            ClearWidget-v0.5.40-intermediate.zip
+            ClearWidget-v0.5.41-intermediate.zip
           if-no-files-found: error
 
   recovery:
